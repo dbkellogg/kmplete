@@ -68,6 +68,11 @@ val testEntitlements = rootProject.file("gradle/ios/test-entitlements.plist")
 iosTestBinary.linkerOpts("-sectcreate", "__TEXT", "__entitlements", testEntitlements.absolutePath)
 iosTestBinary.linkTaskProvider.configure { inputs.file(testEntitlements) }
 
+val simulatorLock =
+    gradle.sharedServices.registerIfAbsent("kmpleteSimulator", SimulatorLock::class) {
+        maxParallelUsages.set(1)
+    }
+
 val iosAppTest =
     tasks.register<IosSimulatorAppTest>("iosSimulatorArm64AppTest") {
         group = "verification"
@@ -79,6 +84,7 @@ val iosAppTest =
         bundleId.set("io.github.dbkellogg.kmplete.tests")
         simulator.set(providers.gradleProperty("kmplete.simulator").orElse("booted"))
         outputDir.set(layout.buildDirectory.dir("ios-app-test"))
+        usesService(simulatorLock)
         onlyIf("macOS only") { System.getProperty("os.name").startsWith("Mac") }
         onlyIf("the module has iOS tests") { kexe.exists() }
     }
