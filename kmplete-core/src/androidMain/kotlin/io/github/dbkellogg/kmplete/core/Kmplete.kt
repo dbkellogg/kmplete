@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
+import androidx.activity.ComponentActivity
 import java.lang.ref.WeakReference
 
 /**
@@ -13,9 +14,11 @@ import java.lang.ref.WeakReference
  * androidx.startup. An app that has turned androidx.startup off calls [init] from
  * `Application.onCreate` instead.
  */
+@OptIn(KmpleteInternalApi::class)
 public object Kmplete {
     private var context: Context? = null
     private var resumed: WeakReference<Activity>? = null
+    private val channels = mutableListOf<ActivityResultChannel<*, *>>()
 
     /** Sets Kmplete up. Safe to call more than once; later calls do nothing. */
     public fun init(context: Context) {
@@ -36,6 +39,12 @@ public object Kmplete {
                     "if your app turns that off, call Kmplete.init(context) in Application.onCreate.",
             )
 
+    /** Registers [channel] on every ComponentActivity created from now on. */
+    @KmpleteInternalApi
+    public fun register(channel: ActivityResultChannel<*, *>) {
+        synchronized(this) { channels += channel }
+    }
+
     /** The activity currently in front of the user, if any. */
     @KmpleteInternalApi
     public val currentActivity: Activity?
@@ -50,7 +59,9 @@ public object Kmplete {
             if (resumed?.get() === activity) resumed = null
         }
 
-        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+            if (activity is ComponentActivity) channels.forEach { it.attach(activity) }
+        }
 
         override fun onActivityStarted(activity: Activity) = Unit
 
@@ -58,6 +69,8 @@ public object Kmplete {
 
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
 
-        override fun onActivityDestroyed(activity: Activity) = Unit
+        override fun onActivityDestroyed(activity: Activity) {
+            channels.forEach { it.detach(activity) }
+        }
     }
 }

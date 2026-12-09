@@ -21,7 +21,7 @@ Kmplete is three things that work together:
 |---|---|---|
 | `kmplete-storage` | Encrypted key-value storage | Built |
 | `kmplete-biometrics` | Face ID, Touch ID, Android biometrics, and biometric-protected secrets | Built |
-| `kmplete-permissions` | Ask for and check permissions | Planned |
+| `kmplete-permissions` | Ask for and check permissions, with the same answers on both platforms | Built |
 | `kmplete-push` | Push notifications (FCM and APNs) | Planned |
 
 Android 7.0 (API 24) and iOS 16 or later.
@@ -97,6 +97,36 @@ when (val read = secrets.get("refresh-token", prompt)) {     // prompt
   doesn't enforce it (a read with prompts forbidden still succeeds), so on iOS
   the protection can only be checked on a real device. The Android emulator
   enforces it.
+
+### Permissions
+
+```kotlin
+when (val status = Permissions().request(Permission.Camera)) {
+    is PermissionStatus.Granted -> openCamera()
+    PermissionStatus.Denied -> explainWhy()           // Android: may ask again
+    PermissionStatus.Blocked -> offerSettings()       // only Settings can change it
+    PermissionStatus.Restricted -> Unit               // iOS parental controls
+    is PermissionStatus.NotDeclared -> error(status.message)
+    PermissionStatus.NotDetermined -> Unit            // not asked (a request never returns this)
+}
+```
+
+Camera, microphone, location (while in use, or always), notifications and photos.
+
+- **Never asked vs. blocked**: iOS knows; Android doesn't, so Kmplete remembers
+  whether it has asked. `status()` gives the same answer on both.
+- **Reads the answer the way the system meant it**: on Android a first "no" is
+  `Denied` (may ask again), a second is `Blocked`, and a dialog dismissed without
+  an answer doesn't count. On iOS any "no" is `Blocked`: iOS never asks twice.
+- **Partial grants are still grants**: `Granted(partial = ApproximateLocation)`
+  or `Granted(partial = SelectedPhotos)`.
+- **Background location in the right order**: `LocationAlways` asks for
+  foreground location first, then the upgrade, on both platforms, including
+  iOS's "Keep Only While Using", which sends the app no callback.
+- **A missing manifest or Info.plist entry is `NotDeclared`**, naming the entry,
+  instead of a silent denial (Android) or the app being ended (iOS).
+- Android needs no setup: dialogs are registered on every activity as it's created.
+- Most apps don't need `Photos`: the system photo picker needs no permission.
 
 ## Building
 

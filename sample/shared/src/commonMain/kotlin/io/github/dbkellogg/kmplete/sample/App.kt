@@ -1,5 +1,9 @@
 package io.github.dbkellogg.kmplete.sample
 
+import io.github.dbkellogg.kmplete.permissions.Permissions
+import io.github.dbkellogg.kmplete.permissions.Permission
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +48,8 @@ fun App(
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
+                PermissionsSection()
+                HorizontalDivider()
                 BiometricsSection(biometrics)
                 HorizontalDivider()
                 ProtectedSecretSection(secrets)
@@ -187,5 +193,31 @@ private fun ProtectedSecretSection(secrets: BiometricSecrets) {
             }) { Text("Read") }
         }
         if (result.isNotEmpty()) Text("Secret result: $result", style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun PermissionsSection() {
+    val permissions = remember { Permissions() }
+    val scope = rememberCoroutineScope()
+    val statuses = remember { mutableStateMapOf<Permission, String>() }
+    suspend fun refresh() = Permission.entries.forEach { statuses[it] = permissions.status(it).toString() }
+    LaunchedEffect(Unit) { refresh() }
+
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Permissions", style = MaterialTheme.typography.headlineSmall)
+        Permission.entries.forEach { permission ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        val result = permissions.request(permission)
+                        refresh() // asking for one can change another (LocationAlways asks for Location first)
+                        statuses[permission] = result.toString()
+                    }
+                }) { Text(permission.name) }
+                Text(statuses[permission].orEmpty().substringBefore(", message="), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        TextButton(onClick = { permissions.openSettings() }) { Text("Open Settings") }
     }
 }

@@ -10,11 +10,8 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
+import io.github.dbkellogg.kmplete.core.ActivityResultChannel
 import io.github.dbkellogg.kmplete.core.Kmplete
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
 
 internal actual fun platformBiometrics(): Biometrics = AndroidBiometrics(Kmplete.applicationContext)
 
@@ -39,31 +36,14 @@ internal sealed interface PromptOutcome {
 
 /** Shows the prompt; with [crypto], the scan unlocks it and [AuthenticationResult.Success.crypto] returns it ready to use. */
 internal suspend fun showPrompt(prompt: Prompt, allowDevicePasscode: Boolean, crypto: BiometricPrompt.CryptoObject?): PromptOutcome =
-        withContext(Dispatchers.Main.immediate) {
-            val activity =
-                Kmplete.currentActivity
-                    ?: return@withContext PromptOutcome.NotShown(
-                        AuthResult.Unavailable(UnavailableReason.NoActivity, "No activity is in front of the user."),
-                    )
-            val launcher =
-                PromptLaunchers.launcherFor(activity)
-                    ?: return@withContext PromptOutcome.NotShown(
-                        AuthResult.Unavailable(
-                            UnavailableReason.NoActivity,
-                            "The activity in front (${activity.javaClass.name}) isn't a ComponentActivity.",
-                        ),
-                    )
-            val result =
-                suspendCancellableCoroutine<AuthenticationResult?> { continuation ->
-                    if (!PromptLaunchers.start(continuation)) {
-                        continuation.resume(null)
-                        return@suspendCancellableCoroutine
-                    }
-                    continuation.invokeOnCancellation { PromptLaunchers.cancel(launcher) }
-                    launcher.launch(request(prompt, allowDevicePasscode, crypto))
-                } ?: return@withContext PromptOutcome.NotShown(AuthResult.Error("Another prompt is already showing."))
-            PromptOutcome.Done(result)
-        }
+    when (val outcome = promptChannel.launch(request(prompt, allowDevicePasscode, crypto))) {
+        is ActivityResultChannel.Outcome.Result -> PromptOutcome.Done(outcome.value)
+        ActivityResultChannel.Outcome.NoActivity ->
+            PromptOutcome.NotShown(
+                AuthResult.Unavailable(UnavailableReason.NoActivity, "No ComponentActivity is in front of the user."),
+            )
+        ActivityResultChannel.Outcome.Busy -> PromptOutcome.NotShown(AuthResult.Error("Another prompt is already showing."))
+    }
 
 private fun request(
     prompt: Prompt,
