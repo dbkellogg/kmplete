@@ -1,4 +1,4 @@
-import KmpleteSample
+import SampleShared
 import SwiftUI
 
 @main

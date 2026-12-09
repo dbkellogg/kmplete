@@ -24,7 +24,7 @@ targets:
         # The Kotlin framework is built for Apple-silicon simulators only.
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
         FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
-        OTHER_LDFLAGS: ["$(inherited)", "-framework", "KmpleteSample"]
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "SampleShared"]
     preBuildScripts:
       - name: Build the Kotlin framework
         basedOnDependencyAnalysis: false

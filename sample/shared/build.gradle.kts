@@ -11,7 +11,7 @@ kotlin {
 
     listOf(iosArm64(), iosSimulatorArm64()).forEach {
         it.binaries.framework {
-            baseName = "KmpleteSample"
+            baseName = "SampleShared"
             isStatic = true
         }
     }
