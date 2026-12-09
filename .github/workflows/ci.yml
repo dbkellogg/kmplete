@@ -51,7 +51,9 @@ jobs:
 
   ios:
     name: iOS
-    runs-on: macos-26
+    # macos-26 runners were often unavailable (jobs never picked up), so macos-15
+    # with its newest Xcode 26.
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +61,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Select Xcode 26
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
       - uses: gradle/actions/setup-gradle@v4
       - uses: actions/cache@v4
         with:
