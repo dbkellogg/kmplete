@@ -20,7 +20,7 @@ Kmplete is three things that work together:
 | Module | What it does | Status |
 |---|---|---|
 | `kmplete-storage` | Encrypted key-value storage | Built |
-| `kmplete-biometrics` | Fingerprint and Face ID | Planned |
+| `kmplete-biometrics` | Face ID, Touch ID, Android biometrics, and biometric-protected secrets | Built |
 | `kmplete-permissions` | Ask for and check permissions | Planned |
 | `kmplete-push` | Push notifications (FCM and APNs) | Planned |
 
@@ -48,6 +48,55 @@ storage.remove("refresh-token")
 - `InMemorySecureStorage` is a drop-in for tests and previews.
 
 No setup is needed on Android: Kmplete starts itself through androidx.startup.
+
+### Biometrics
+
+```kotlin
+when (val result = Biometrics().authenticate(Prompt(title = "Unlock Notes", reason = "Confirm it's you"))) {
+    AuthResult.Success -> unlock()
+    AuthResult.Cancelled -> Unit
+    is AuthResult.LockedOut -> when (result.until) {
+        Lockout.Temporary -> showHint("Try again in a moment")
+        Lockout.UntilDeviceUnlock -> askForPassword()
+    }
+    else -> fallBackToPassword()
+}
+```
+
+- One result type for both platforms. Lockouts keep their length: Android's
+  30-second lockout is `Temporary`; a lockout that needs the device passcode is
+  `UntilDeviceUnlock`.
+- Optional device-passcode fallback, per call.
+- Android needs no setup, and works with a plain `ComponentActivity`.
+- On iOS, a missing `NSFaceIDUsageDescription` is reported as
+  `Unavailable(MissingUsageDescription)` instead of iOS ending the app.
+
+`authenticate()` is a check, not protection: on a rooted or jailbroken phone its
+answer can be faked. For data, use **`BiometricSecrets`**, which only a real scan
+can decrypt:
+
+```kotlin
+val secrets = BiometricSecrets()
+secrets.putString("refresh-token", token)                  // no prompt
+when (val read = secrets.get("refresh-token", prompt)) {     // prompt
+    is SecretResult.Found -> use(read.string)
+    SecretResult.Invalidated -> signInAgain()               // biometrics changed
+    SecretResult.NotFound -> signIn()
+    is SecretResult.NotAuthenticated -> handle(read.result)
+}
+```
+
+- **Android**: each value is AES-256-GCM encrypted under a fresh key, wrapped by an
+  RSA key pair in the Keystore whose private key needs a strong biometric for
+  every use.
+- **iOS**: Keychain items whose access control requires biometry.
+- By default, enrolling a new fingerprint or face makes existing secrets
+  unreadable (`Invalidated`), so someone who knows the passcode can't add their own
+  face and read them. Pass `invalidateOnNewEnrollment = false` to keep them.
+- **Testing note**: the iOS simulator's Keychain stores the access control but
+  doesn't enforce it (a read with prompts forbidden still succeeds), so on iOS
+  the protection can only be checked on a real device. The Android emulator
+  enforces it.
 
 ## Building
 
