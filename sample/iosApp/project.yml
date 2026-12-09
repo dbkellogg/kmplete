@@ -15,6 +15,7 @@ targets:
         CFBundleDisplayName: Kmplete
         UILaunchScreen: {}
         CADisableMinimumFrameDurationOnPhone: true
+        NSFaceIDUsageDescription: Kmplete uses Face ID to show how biometric sign-in works.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dbkellogg.kmplete.sample

@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,17 +24,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.dbkellogg.kmplete.biometrics.Biometrics
+import io.github.dbkellogg.kmplete.biometrics.Prompt
 import io.github.dbkellogg.kmplete.storage.SecureStorage
 import io.github.dbkellogg.kmplete.storage.SecureStorageException
 import kotlinx.coroutines.launch
 
 @Composable
-fun App(storage: SecureStorage = remember { SecureStorage("sample") }) {
+fun App(
+    storage: SecureStorage = remember { SecureStorage("sample") },
+    biometrics: Biometrics = remember { Biometrics() },
+) {
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
-            SecureStorageScreen(storage)
+            Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
+                BiometricsSection(biometrics)
+                HorizontalDivider()
+                SecureStorageScreen(storage)
+            }
         }
     }
 }
@@ -71,7 +82,7 @@ private fun SecureStorageScreen(storage: SecureStorage) {
     LaunchedEffect(Unit) { refresh() }
 
     Column(
-        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Secure storage", style = MaterialTheme.typography.headlineSmall)
@@ -99,5 +110,35 @@ private fun SecureStorageScreen(storage: SecureStorage) {
         OutlinedButton(onClick = { run { storage.clear(); "Cleared" } }, enabled = keys.isNotEmpty()) {
             Text("Clear all")
         }
+    }
+}
+
+@Composable
+private fun BiometricsSection(biometrics: Biometrics) {
+    val scope = rememberCoroutineScope()
+    var passcode by remember { mutableStateOf(false) }
+    var availability by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+
+    LaunchedEffect(passcode) { availability = biometrics.availability(passcode).toString() }
+
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Biometrics", style = MaterialTheme.typography.headlineSmall)
+        Text("Availability: $availability", style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(passcode, { passcode = it })
+            Text("  Allow the device passcode")
+        }
+        Button(onClick = {
+            scope.launch {
+                result = "Waiting…"
+                result =
+                    biometrics
+                        .authenticate(Prompt(title = "Kmplete sample", reason = "Confirm it's you"), passcode)
+                        .toString()
+                availability = biometrics.availability(passcode).toString()
+            }
+        }) { Text("Authenticate") }
+        if (result.isNotEmpty()) Text("Result: $result", style = MaterialTheme.typography.bodyMedium)
     }
 }

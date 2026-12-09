@@ -19,5 +19,6 @@ dependencyResolutionManagement {
 
 include(":kmplete-core")
 include(":kmplete-storage")
+include(":kmplete-biometrics")
 include(":sample:shared")
 include(":sample:androidApp")

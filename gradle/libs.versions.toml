@@ -5,6 +5,7 @@ composeMultiplatform = "1.12.2"
 mavenPublish = "0.37.0"
 kotlinxCoroutines = "1.11.0"
 androidxStartup = "1.2.0"
+androidxBiometric = "1.4.0"
 androidxActivityCompose = "1.13.0"
 material3 = "1.12.0-alpha03"
 androidxTestRunner = "1.7.0"
@@ -16,6 +17,8 @@ android-minSdk = "24"
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
+androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "androidxBiometric" }
 androidx-startup = { module = "androidx.startup:startup-runtime", version.ref = "androidxStartup" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivityCompose" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
