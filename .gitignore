@@ -1,0 +1,18 @@
+# Gradle / IntelliJ
+.gradle/
+build/
+.kotlin/
+.idea/
+*.iml
+local.properties
+captures/
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcworkspace/xcuserdata/
+Pods/
+
+# OS
+.DS_Store
+Thumbs.db
