@@ -73,12 +73,14 @@ val iosAppTest =
         group = "verification"
         description = "Runs the iOS tests on the simulator, inside an app."
         dependsOn(iosTestBinary.linkTaskProvider)
-        testExecutable.set(layout.file(provider { iosTestBinary.outputFile }))
+        val kexe = iosTestBinary.outputFile
+        testExecutable.set(kexe)
         // Must match application-identifier in the entitlements (minus the team prefix).
         bundleId.set("io.github.dbkellogg.kmplete.tests")
         simulator.set(providers.gradleProperty("kmplete.simulator").orElse("booted"))
         outputDir.set(layout.buildDirectory.dir("ios-app-test"))
         onlyIf("macOS only") { System.getProperty("os.name").startsWith("Mac") }
+        onlyIf("the module has iOS tests") { kexe.exists() }
     }
 
 // Kotlin's own runner starts the binary as a bare process, where the Keychain
