@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Linked into each module's iOS test binary (as the __entitlements section, the
+  way Xcode does it for simulator builds), so the tests can use the Keychain.
+  Simulator only: nothing here is signed for a device.
+-->
+<plist version="1.0">
+<dict>
+    <key>application-identifier</key>
+    <string>KMPLETE.io.github.dbkellogg.kmplete.tests</string>
+    <key>keychain-access-groups</key>
+    <array>
+        <string>KMPLETE.io.github.dbkellogg.kmplete.tests</string>
+    </array>
+</dict>
+</plist>

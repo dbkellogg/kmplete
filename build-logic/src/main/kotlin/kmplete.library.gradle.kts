@@ -60,3 +60,29 @@ mavenPublishing {
         signAllPublications()
     }
 }
+
+// iOS tests run on the simulator as an app, so they can use the Keychain and
+// anything else that needs an app's container or entitlements. See IosSimulatorAppTest.
+val iosTestBinary = kotlin.iosSimulatorArm64().binaries.getTest("DEBUG")
+val testEntitlements = rootProject.file("gradle/ios/test-entitlements.plist")
+iosTestBinary.linkerOpts("-sectcreate", "__TEXT", "__entitlements", testEntitlements.absolutePath)
+iosTestBinary.linkTaskProvider.configure { inputs.file(testEntitlements) }
+
+val iosAppTest =
+    tasks.register<IosSimulatorAppTest>("iosSimulatorArm64AppTest") {
+        group = "verification"
+        description = "Runs the iOS tests on the simulator, inside an app."
+        dependsOn(iosTestBinary.linkTaskProvider)
+        testExecutable.set(layout.file(provider { iosTestBinary.outputFile }))
+        // Must match application-identifier in the entitlements (minus the team prefix).
+        bundleId.set("io.github.dbkellogg.kmplete.tests")
+        simulator.set(providers.gradleProperty("kmplete.simulator").orElse("booted"))
+        outputDir.set(layout.buildDirectory.dir("ios-app-test"))
+        onlyIf("macOS only") { System.getProperty("os.name").startsWith("Mac") }
+    }
+
+// Kotlin's own runner starts the binary as a bare process, where the Keychain
+// isn't available; the app runner replaces it.
+tasks.named("iosSimulatorArm64Test") { enabled = false }
+tasks.named("allTests") { dependsOn(iosAppTest) }
+tasks.named("check") { dependsOn(iosAppTest) }
