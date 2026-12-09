@@ -1,0 +1,96 @@
+package io.github.dbkellogg.kmplete.sample
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.dbkellogg.kmplete.storage.SecureStorage
+import kotlinx.coroutines.launch
+
+@Composable
+fun App(storage: SecureStorage = remember { SecureStorage("sample") }) {
+    MaterialTheme {
+        Surface(Modifier.fillMaxSize()) {
+            SecureStorageScreen(storage)
+        }
+    }
+}
+
+@Composable
+private fun SecureStorageScreen(storage: SecureStorage) {
+    val scope = rememberCoroutineScope()
+    var key by remember { mutableStateOf("") }
+    var value by remember { mutableStateOf("") }
+    var keys by remember { mutableStateOf(emptyList<String>()) }
+    var status by remember { mutableStateOf("") }
+
+    suspend fun refresh() {
+        keys = storage.keys().sorted()
+    }
+
+    fun run(action: suspend () -> String) {
+        scope.launch {
+            status =
+                try {
+                    action()
+                } catch (e: Exception) {
+                    "Failed: ${e.message}"
+                }
+            refresh()
+        }
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    Column(
+        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Secure storage", style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text("Key") }, singleLine = true)
+        OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(), label = { Text("Value") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { run { storage.putString(key, value); "Saved \"$key\"" } }, enabled = key.isNotEmpty()) {
+                Text("Save")
+            }
+            OutlinedButton(onClick = {
+                run {
+                    val stored = storage.getString(key)
+                    if (stored == null) "Nothing stored under \"$key\"" else stored.also { value = it }.let { "Read \"$key\"" }
+                }
+            }, enabled = key.isNotEmpty()) { Text("Read") }
+            OutlinedButton(onClick = { run { storage.remove(key); "Removed \"$key\"" } }, enabled = key.isNotEmpty()) {
+                Text("Remove")
+            }
+        }
+        if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.bodyMedium)
+        HorizontalDivider()
+        Text("Stored keys", style = MaterialTheme.typography.titleMedium)
+        if (keys.isEmpty()) Text("None yet", style = MaterialTheme.typography.bodyMedium)
+        keys.forEach { Text(it) }
+        OutlinedButton(onClick = { run { storage.clear(); "Cleared" } }, enabled = keys.isNotEmpty()) {
+            Text("Clear all")
+        }
+    }
+}

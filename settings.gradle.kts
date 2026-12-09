@@ -19,5 +19,5 @@ dependencyResolutionManagement {
 
 include(":kmplete-core")
 include(":kmplete-storage")
-//include(":sample:shared")
-//include(":sample:androidApp")
+include(":sample:shared")
+include(":sample:androidApp")
