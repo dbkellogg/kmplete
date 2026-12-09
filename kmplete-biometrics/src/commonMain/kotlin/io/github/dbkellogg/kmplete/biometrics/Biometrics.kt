@@ -103,7 +103,11 @@ public sealed interface AuthResult {
     /** The user closed the prompt, or the app or system did. Usually nothing to say. */
     public data object Cancelled : AuthResult
 
-    /** iOS: the prompt closed after several scans that didn't match. (Android keeps the prompt open.) */
+    /**
+     * iOS: the system ended the prompt because scans didn't match. Usually iOS
+     * keeps offering "Try Again" until the user cancels or is locked out; Android
+     * always keeps the prompt open.
+     */
     public data object NotRecognized : AuthResult
 
     public data class LockedOut(val until: Lockout) : AuthResult
