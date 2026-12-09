@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.dbkellogg.kmplete.storage.SecureStorage
+import io.github.dbkellogg.kmplete.storage.SecureStorageException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -46,7 +47,13 @@ private fun SecureStorageScreen(storage: SecureStorage) {
     var status by remember { mutableStateOf("") }
 
     suspend fun refresh() {
-        keys = storage.keys().sorted()
+        keys =
+            try {
+                storage.keys().sorted()
+            } catch (e: SecureStorageException) {
+                status = "Failed: ${e.message}"
+                emptyList()
+            }
     }
 
     fun run(action: suspend () -> String) {
