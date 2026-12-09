@@ -25,15 +25,33 @@ internal class AndroidBiometrics(private val context: Context) : Biometrics {
     }
 
     override suspend fun authenticate(prompt: Prompt, allowDevicePasscode: Boolean): AuthResult =
+        when (val outcome = showPrompt(prompt, allowDevicePasscode, crypto = null)) {
+            is PromptOutcome.Done -> resultFor(outcome.result)
+            is PromptOutcome.NotShown -> outcome.result
+        }
+}
+
+internal sealed interface PromptOutcome {
+    class Done(val result: AuthenticationResult) : PromptOutcome
+
+    class NotShown(val result: AuthResult) : PromptOutcome
+}
+
+/** Shows the prompt; with [crypto], the scan unlocks it and [AuthenticationResult.Success.crypto] returns it ready to use. */
+internal suspend fun showPrompt(prompt: Prompt, allowDevicePasscode: Boolean, crypto: BiometricPrompt.CryptoObject?): PromptOutcome =
         withContext(Dispatchers.Main.immediate) {
             val activity =
                 Kmplete.currentActivity
-                    ?: return@withContext AuthResult.Unavailable(UnavailableReason.NoActivity, "No activity is in front of the user.")
+                    ?: return@withContext PromptOutcome.NotShown(
+                        AuthResult.Unavailable(UnavailableReason.NoActivity, "No activity is in front of the user."),
+                    )
             val launcher =
                 PromptLaunchers.launcherFor(activity)
-                    ?: return@withContext AuthResult.Unavailable(
-                        UnavailableReason.NoActivity,
-                        "The activity in front (${activity.javaClass.name}) isn't a ComponentActivity.",
+                    ?: return@withContext PromptOutcome.NotShown(
+                        AuthResult.Unavailable(
+                            UnavailableReason.NoActivity,
+                            "The activity in front (${activity.javaClass.name}) isn't a ComponentActivity.",
+                        ),
                     )
             val result =
                 suspendCancellableCoroutine<AuthenticationResult?> { continuation ->
@@ -42,13 +60,16 @@ internal class AndroidBiometrics(private val context: Context) : Biometrics {
                         return@suspendCancellableCoroutine
                     }
                     continuation.invokeOnCancellation { PromptLaunchers.cancel(launcher) }
-                    launcher.launch(request(prompt, allowDevicePasscode))
-                } ?: return@withContext AuthResult.Error("Another prompt is already showing.")
-            resultFor(result)
+                    launcher.launch(request(prompt, allowDevicePasscode, crypto))
+                } ?: return@withContext PromptOutcome.NotShown(AuthResult.Error("Another prompt is already showing."))
+            PromptOutcome.Done(result)
         }
-}
 
-private fun request(prompt: Prompt, allowDevicePasscode: Boolean): AuthenticationRequest {
+private fun request(
+    prompt: Prompt,
+    allowDevicePasscode: Boolean,
+    crypto: BiometricPrompt.CryptoObject?,
+): AuthenticationRequest {
     val fallback =
         if (allowDevicePasscode) {
             AuthenticationRequest.Biometric.Fallback.DeviceCredential
@@ -64,7 +85,7 @@ private fun request(prompt: Prompt, allowDevicePasscode: Boolean): Authenticatio
             if (allowDevicePasscode && weakWithPasscodeOnly()) {
                 AuthenticationRequest.Biometric.Strength.Class2
             } else {
-                AuthenticationRequest.Biometric.Strength.Class3()
+                AuthenticationRequest.Biometric.Strength.Class3(crypto)
             },
         ).build()
 }

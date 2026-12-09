@@ -9,6 +9,7 @@ kotlin {
         }
         commonMain.dependencies {
             api(projects.kmpleteCore)
+            implementation(projects.kmpleteStorage)
             implementation(libs.kotlinx.coroutines.core)
         }
         androidMain.dependencies {

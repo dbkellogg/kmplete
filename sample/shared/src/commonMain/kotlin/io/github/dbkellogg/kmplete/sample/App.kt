@@ -27,7 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.dbkellogg.kmplete.biometrics.BiometricSecrets
 import io.github.dbkellogg.kmplete.biometrics.Biometrics
+import io.github.dbkellogg.kmplete.biometrics.SecretResult
 import io.github.dbkellogg.kmplete.biometrics.Prompt
 import io.github.dbkellogg.kmplete.storage.SecureStorage
 import io.github.dbkellogg.kmplete.storage.SecureStorageException
@@ -37,11 +39,14 @@ import kotlinx.coroutines.launch
 fun App(
     storage: SecureStorage = remember { SecureStorage("sample") },
     biometrics: Biometrics = remember { Biometrics() },
+    secrets: BiometricSecrets = remember { BiometricSecrets("sample") },
 ) {
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
                 BiometricsSection(biometrics)
+                HorizontalDivider()
+                ProtectedSecretSection(secrets)
                 HorizontalDivider()
                 SecureStorageScreen(storage)
             }
@@ -140,5 +145,47 @@ private fun BiometricsSection(biometrics: Biometrics) {
             }
         }) { Text("Authenticate") }
         if (result.isNotEmpty()) Text("Result: $result", style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun ProtectedSecretSection(secrets: BiometricSecrets) {
+    val scope = rememberCoroutineScope()
+    var value by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { saved = secrets.contains("secret") }
+
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Protected secret", style = MaterialTheme.typography.headlineSmall)
+        Text(if (saved) "A secret is saved" else "Nothing saved", style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(), label = { Text("Secret") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                scope.launch {
+                    result =
+                        try {
+                            secrets.putString("secret", value)
+                            "Saved (no prompt)"
+                        } catch (e: Exception) {
+                            "Failed: ${e.message}"
+                        }
+                    saved = secrets.contains("secret")
+                }
+            }, enabled = value.isNotEmpty()) { Text("Save") }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    result = "Waiting…"
+                    result =
+                        when (val read = secrets.get("secret", Prompt("Read secret", "Confirm it's you to read the secret"))) {
+                            is SecretResult.Found -> "Found: ${read.string}"
+                            else -> read.toString()
+                        }
+                    saved = secrets.contains("secret")
+                }
+            }) { Text("Read") }
+        }
+        if (result.isNotEmpty()) Text("Secret result: $result", style = MaterialTheme.typography.bodyMedium)
     }
 }
