@@ -8,10 +8,10 @@ Kmplete is three things that work together:
 
 1. **Modules**: one Kotlin API for the platform features every app needs, backed by
    the real Android and iOS SDKs.
-2. **Gradle plugin** (planned): declare permissions, push, deep links and the like
-   once; the plugin writes the AndroidManifest entries, Info.plist keys and
-   entitlements. Each module declares what it needs, so adding a module configures
-   the app.
+2. **Gradle plugin**: declare permissions and the like once; the plugin writes the
+   AndroidManifest entries and Info.plist keys. Each module declares what it needs,
+   so a missing entry fails the build instead of the app. (Entitlements arrive with
+   push.)
 3. **Native controls** (planned): Compose components that use real UIKit controls
    on iOS and Material on Android, behind one API.
 
@@ -125,14 +125,64 @@ Camera, microphone, location (while in use, or always), notifications and photos
   iOS's "Keep Only While Using", which sends the app no callback.
 - **A missing manifest or Info.plist entry is `NotDeclared`**, naming the entry,
   instead of a silent denial (Android) or the app being ended (iOS).
+  With the [Gradle plugin](#gradle-plugin), the entries are written for you.
 - Android needs no setup: dialogs are registered on every activity as it's created.
 - Most apps don't need `Photos`: the system photo picker needs no permission.
+
+## Gradle plugin
+
+Declare what the app uses once, in the module that depends on the Kmplete modules
+(in a KMP app, the shared module). The plugin writes the Android permissions and
+the Info.plist texts.
+
+```kotlin
+plugins {
+    id("io.github.dbkellogg.kmplete")
+}
+
+kmplete {
+    permissions {
+        camera("Scan receipts with the camera.")
+        location(whenInUse = "Find pros near you.", always = "Tell you when a pro arrives.")
+        notifications()
+        photos("Attach photos to a request.")
+    }
+    biometrics("Sign in with Face ID.")
+    ios {
+        infoPlist = file("../iosApp/Info.plist")
+    }
+}
+```
+
+- **Android**: the permissions go into the module's merged manifest, and Android's
+  manifest merger carries them into the app. Nothing to check in.
+- **iOS**: `./gradlew kmpleteSyncIos` writes the texts into the app's checked-in
+  Info.plist and leaves its other keys alone. `kmpleteCheckIos` fails when the file
+  is out of date; it runs with `check` and when Xcode builds the Kotlin framework.
+  The file is written exactly as Xcode writes it, so Xcode touching it leaves no diff.
+- **Modules declare their own needs.** Each module publishes a `kmplete-needs.json`
+  (as one more Gradle variant), and the plugin reads them from the app's
+  dependencies. A module whose needs aren't met fails the build with the fix:
+
+  ```
+  kmplete-biometrics needs "faceId": kmplete { biometrics("…") }
+  ```
+
+- **Turning a feature off removes its keys.** Take `camera(...)` out of the block
+  and `NSCameraUsageDescription` leaves Info.plist on the next sync.
+- **Anything else**: `android { permission("android.permission.VIBRATE") }` and
+  `ios { plist("UIRequiresFullScreen", true) }`. The plugin keeps these up to date
+  while they're declared, but can't tell them apart from the app's own keys once
+  they're removed from the block: take those out of Info.plist by hand.
+- Info.plist must be XML (Xcode's default). Comments in it are dropped, as Xcode
+  drops them.
 
 ## Building
 
 - **JVM tests**: `./gradlew testAndroidHostTest`
 - **Device tests** (the real Keystore; needs an emulator or phone): `./gradlew connectedAndroidDeviceTest`
 - **iOS tests** (macOS, with a simulator booted): `./gradlew iosSimulatorArm64AppTest`
+- **Gradle plugin tests** (builds real Android projects; needs the Android SDK): `./gradlew -p kmplete-gradle-plugin test`
 - **Sample app**: `sample/androidApp`, and `sample/iosApp` (run `xcodegen` there first)
 
 ### Why iOS tests run inside an app

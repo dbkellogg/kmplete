@@ -28,6 +28,10 @@ jobs:
       - name: JVM tests and the sample app
         run: ./gradlew testAndroidHostTest :sample:androidApp:assembleDebug
 
+      # Unit tests, and functional tests that build real KMP + Android projects.
+      - name: Gradle plugin tests
+        run: ./gradlew -p kmplete-gradle-plugin test
+
       # The real Android Keystore only exists on a device.
       - name: Enable KVM
         run: |
