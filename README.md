@@ -12,8 +12,8 @@ Kmplete is three things that work together:
    AndroidManifest entries and Info.plist keys. Each module declares what it needs,
    so a missing entry fails the build instead of the app. (Entitlements arrive with
    push.)
-3. **Native controls** (planned): Compose components that use real UIKit controls
-   on iOS and Material on Android, behind one API.
+3. **Native controls**: Compose components that use real UIKit controls on iOS
+   and Material on Android, behind one API. The first is a text field.
 
 ## Modules
 
@@ -22,6 +22,7 @@ Kmplete is three things that work together:
 | `kmplete-storage` | Encrypted key-value storage | Built |
 | `kmplete-biometrics` | Face ID, Touch ID, Android biometrics, and biometric-protected secrets | Built |
 | `kmplete-permissions` | Ask for and check permissions, with the same answers on both platforms | Built |
+| `kmplete-controls` | Native controls for Compose: a text field that is a real UITextField on iOS | Built |
 | `kmplete-push` | Push notifications (FCM and APNs) | Planned |
 
 Android 7.0 (API 24) and iOS 16 or later.
@@ -128,6 +129,39 @@ Camera, microphone, location (while in use, or always), notifications and photos
   With the [Gradle plugin](#gradle-plugin), the entries are written for you.
 - Android needs no setup: dialogs are registered on every activity as it's created.
 - Most apps don't need `Photos`: the system photo picker needs no permission.
+
+### Native controls
+
+```kotlin
+KmpleteTextField(
+    value = email,
+    onValueChange = { email = it },
+    kind = TextKind.Email,
+    placeholder = "Email",
+    imeAction = ImeAction.Next,
+)
+```
+
+On iOS this is a real `UITextField`; on Android it's the Material field, which is
+Android's own look. Compose's own text field on iOS draws its text itself, and
+misses parts of iOS that the real field has: the iOS edit menu with AutoFill, the
+floating cursor, "Use Strong Password", and VoiceOver reading it as a text field
+rather than a text area.
+
+- **One `kind` sets everything**: the keyboard, capitals, autocorrection, hiding the
+  text, and the AutoFill hint. `Email`, `Username`, `Password`, `NewPassword`,
+  `OneTimeCode`, `Phone`, `Name`, `Number`, `Decimal`, `Url`, or plain `Text`.
+- **`style = TextFieldStyle.Themed`** uses Compose's Material field on both
+  platforms, following your `MaterialTheme`. It's that same field with the `kind`
+  settings added, so a screen can switch styles with one argument.
+- **Focus works across both**: `Modifier.focusRequester` works, and Next moves
+  between Kmplete fields and Compose fields in either direction.
+- **Turning an edit down works**: if `onValueChange` doesn't change `value`, the
+  field puts the text back, as Compose's field does.
+- **Follows the iOS text size and dark mode**, like any iOS control. An app that
+  sets its own light or dark look sets it on its window
+  (`overrideUserInterfaceStyle`), so the fields match.
+- Single line for now. On iPhone the number and decimal pads have no Return key.
 
 ## Gradle plugin
 

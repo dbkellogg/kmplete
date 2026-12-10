@@ -21,6 +21,7 @@ kotlin {
             implementation(projects.kmpleteStorage)
             implementation(projects.kmpleteBiometrics)
             implementation(projects.kmpletePermissions)
+            implementation(projects.kmpleteControls)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)

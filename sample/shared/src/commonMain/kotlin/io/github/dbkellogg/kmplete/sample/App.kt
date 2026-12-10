@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Button
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,9 +48,12 @@ fun App(
     biometrics: Biometrics = remember { Biometrics() },
     secrets: BiometricSecrets = remember { BiometricSecrets("sample") },
 ) {
-    MaterialTheme {
+    // Follows the system, as the native text fields do.
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
+                TextFieldsSection()
+                HorizontalDivider()
                 PermissionsSection()
                 HorizontalDivider()
                 BiometricsSection(biometrics)
