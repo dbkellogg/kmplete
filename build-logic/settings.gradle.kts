@@ -12,3 +12,7 @@ dependencyResolutionManagement {
         }
     }
 }
+
+// The Kmplete plugin itself, built from source, so the sample uses it on the same
+// classpath as every other plugin here (two copies of KGP break the build).
+includeBuild("../kmplete-gradle-plugin")

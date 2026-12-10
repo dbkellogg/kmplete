@@ -9,20 +9,11 @@ targets:
     type: application
     platform: iOS
     sources: [Sources]
-    info:
-      path: Generated/Info.plist
-      properties:
-        CFBundleDisplayName: Kmplete
-        UILaunchScreen: {}
-        CADisableMinimumFrameDurationOnPhone: true
-        NSFaceIDUsageDescription: Kmplete uses Face ID to show how biometric sign-in works.
-        # Every permission in kmplete-permissions except the microphone, left out to show NotDeclared.
-        NSCameraUsageDescription: Kmplete asks for the camera to show how permissions work.
-        NSLocationWhenInUseUsageDescription: Kmplete asks for your location to show how permissions work.
-        NSLocationAlwaysAndWhenInUseUsageDescription: Kmplete asks for your location in the background to show how permissions work.
-        NSPhotoLibraryUsageDescription: Kmplete asks for your photos to show how permissions work.
     settings:
       base:
+        # Checked in. The permission texts in it come from the kmplete { } block in
+        # sample/shared/build.gradle.kts: `./gradlew :sample:shared:kmpleteSyncIos`.
+        INFOPLIST_FILE: Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dbkellogg.kmplete.sample
         # Ad-hoc ("Sign to Run Locally"): no Apple account needed for the simulator.
         # The Keychain refuses an unsigned app.
