@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "module": "kmplete-biometrics",
+  "features": {
+    "faceId": {
+      "dsl": "kmplete { biometrics(\"…\") }",
+      "required": true,
+      "ios": { "usageKey": "NSFaceIDUsageDescription" }
+    }
+  }
+}

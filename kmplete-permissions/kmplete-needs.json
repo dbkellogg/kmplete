@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "module": "kmplete-permissions",
+  "features": {
+    "camera": {
+      "dsl": "kmplete { permissions { camera(\"…\") } }",
+      "android": { "permissions": ["android.permission.CAMERA"] },
+      "ios": { "usageKey": "NSCameraUsageDescription" }
+    },
+    "microphone": {
+      "dsl": "kmplete { permissions { microphone(\"…\") } }",
+      "android": { "permissions": ["android.permission.RECORD_AUDIO"] },
+      "ios": { "usageKey": "NSMicrophoneUsageDescription" }
+    },
+    "location": {
+      "dsl": "kmplete { permissions { location(whenInUse = \"…\") } }",
+      "android": { "permissions": ["android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"] },
+      "ios": { "usageKey": "NSLocationWhenInUseUsageDescription" }
+    },
+    "locationAlways": {
+      "dsl": "kmplete { permissions { location(whenInUse = \"…\", always = \"…\") } }",
+      "requires": ["location"],
+      "android": { "permissions": ["android.permission.ACCESS_BACKGROUND_LOCATION"] },
+      "ios": { "usageKey": "NSLocationAlwaysAndWhenInUseUsageDescription" }
+    },
+    "notifications": {
+      "dsl": "kmplete { permissions { notifications() } }",
+      "android": { "permissions": ["android.permission.POST_NOTIFICATIONS"] }
+    },
+    "photos": {
+      "dsl": "kmplete { permissions { photos(\"…\") } }",
+      "android": {
+        "permissions": [
+          "android.permission.READ_MEDIA_IMAGES",
+          "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+          { "name": "android.permission.READ_EXTERNAL_STORAGE", "maxSdk": 32 }
+        ]
+      },
+      "ios": { "usageKey": "NSPhotoLibraryUsageDescription" }
+    }
+  }
+}

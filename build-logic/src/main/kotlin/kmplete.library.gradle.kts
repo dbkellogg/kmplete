@@ -94,3 +94,23 @@ val iosAppTest =
 tasks.named("iosSimulatorArm64Test") { enabled = false }
 tasks.named("allTests") { dependsOn(iosAppTest) }
 tasks.named("check") { dependsOn(iosAppTest) }
+
+// A module's needs from the app (kmplete-needs.json, read by the Kmplete Gradle
+// plugin), published as one more variant of the module. These attributes must
+// match the plugin's NeedsVariant; its functional tests check that they do.
+val needsFile = layout.projectDirectory.file("kmplete-needs.json")
+if (needsFile.asFile.exists()) {
+    val needsElements =
+        configurations.consumable("kmpleteNeedsElements") {
+            attributes {
+                attribute(Attribute.of("io.github.dbkellogg.kmplete.needs", String::class.java), "v1")
+                attribute(Usage.USAGE_ATTRIBUTE, objects.named("kmplete-needs"))
+                attribute(Category.CATEGORY_ATTRIBUTE, objects.named("kmplete-needs"))
+            }
+            outgoing.artifact(needsFile)
+        }
+    // KGP's own adhoc component: its variants land in the module's root .module file.
+    components.matching { it.name == "adhocKotlin" }.configureEach {
+        (this as AdhocComponentWithVariants).addVariantsFromConfiguration(needsElements.get()) { mapToOptional() }
+    }
+}
