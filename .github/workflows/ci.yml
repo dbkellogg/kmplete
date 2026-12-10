@@ -18,12 +18,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      # v5, not v6: v6 moved caching into a component under Gradle's commercial terms.
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: JVM tests and the sample app
         run: ./gradlew testAndroidHostTest :sample:androidApp:assembleDebug
@@ -47,7 +48,7 @@ jobs:
           disable-animations: true
           script: ./gradlew connectedAndroidDeviceTest
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: android-test-reports
@@ -60,8 +61,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -71,8 +72,9 @@ jobs:
           echo "Using $XCODE"
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
-      - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/cache@v4
+      # v5, not v6: v6 moved caching into a component under Gradle's commercial terms.
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: actions/cache@v6
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -96,7 +98,7 @@ jobs:
           xcodebuild -project KmpleteSample.xcodeproj -scheme KmpleteSample -configuration Debug \
             -destination "generic/platform=iOS Simulator" build
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: ios-test-output
