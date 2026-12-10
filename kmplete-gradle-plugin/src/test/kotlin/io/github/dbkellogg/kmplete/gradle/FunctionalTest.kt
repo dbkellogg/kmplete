@@ -161,8 +161,8 @@ class FunctionalTest {
     private val block =
         """
             permissions {
-                camera("Scan receipts.")
-                location(whenInUse = "Find pros near you.")
+                camera("Scan documents.")
+                location(whenInUse = "Show places near you.")
                 photos("Attach photos.")
             }
         """
@@ -181,7 +181,7 @@ class FunctionalTest {
         assertFalse("ACCESS_BACKGROUND_LOCATION" in manifest)
 
         val plist = File(dir, "iosApp/Info.plist").readText()
-        assertContains(plist, "<key>NSCameraUsageDescription</key>\n\t<string>Scan receipts.</string>")
+        assertContains(plist, "<key>NSCameraUsageDescription</key>\n\t<string>Scan documents.</string>")
         assertContains(plist, "<key>CFBundleName</key>")
         // The microphone is a known key the block doesn't turn on: removed.
         assertFalse("NSMicrophoneUsageDescription" in plist)
@@ -193,7 +193,7 @@ class FunctionalTest {
         assertEquals(plist, File(dir, "iosApp/Info.plist").readText())
 
         // Edited by hand: check fails, naming the key and the fix.
-        File(dir, "iosApp/Info.plist").writeText(plist.replace("Scan receipts.", "Something else"))
+        File(dir, "iosApp/Info.plist").writeText(plist.replace("Scan documents.", "Something else"))
         val stale = runner(dir, ":shared:kmpleteCheckIos").buildAndFail()
         assertContains(stale.output, "Info.plist (change NSCameraUsageDescription)")
         assertContains(stale.output, "Run ./gradlew :shared:kmpleteSyncIos and commit the result")

@@ -16,7 +16,7 @@ class PlannerTest {
         val plan =
             Planner.plan(
                 listOf(permissions, biometrics),
-                mapOf("camera" to "Scan receipts.", "photos" to "Attach photos.", "notifications" to "", "faceId" to "Sign in."),
+                mapOf("camera" to "Scan documents.", "photos" to "Attach photos.", "notifications" to "", "faceId" to "Sign in."),
             )
         assertEquals(
             listOf(
@@ -30,7 +30,7 @@ class PlannerTest {
         )
         assertEquals(
             mapOf(
-                "NSCameraUsageDescription" to "Scan receipts.",
+                "NSCameraUsageDescription" to "Scan documents.",
                 "NSFaceIDUsageDescription" to "Sign in.",
                 "NSPhotoLibraryUsageDescription" to "Attach photos.",
             ),

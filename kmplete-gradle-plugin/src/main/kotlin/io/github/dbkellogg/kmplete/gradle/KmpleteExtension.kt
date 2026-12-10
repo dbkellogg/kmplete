@@ -13,8 +13,8 @@ import javax.inject.Inject
  * ```
  * kmplete {
  *     permissions {
- *         camera("Scan receipts with the camera.")
- *         location(whenInUse = "Find pros near you.", always = "Tell you when a pro arrives.")
+ *         camera("Scan documents with the camera.")
+ *         location(whenInUse = "Show places near you.", always = "Record your route while the app is closed.")
  *         notifications()
  *     }
  *     biometrics("Sign in with Face ID.")
