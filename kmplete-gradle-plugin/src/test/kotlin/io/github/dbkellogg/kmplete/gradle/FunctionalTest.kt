@@ -97,25 +97,7 @@ class FunctionalTest {
             """,
         )
         File(dir, "feature/kmplete-needs.json").writeText(File("../kmplete-permissions/kmplete-needs.json").readText())
-        write(
-            "shared/build.gradle.kts",
-            """
-            plugins {
-                id("org.jetbrains.kotlin.multiplatform")
-                id("com.android.kotlin.multiplatform.library")
-                id("io.github.dbkellogg.kmplete")
-            }
-            kotlin {
-                android { namespace = "com.example.shared"; compileSdk = $compileSdk; minSdk = 24 }
-                iosSimulatorArm64()
-                sourceSets.commonMain.dependencies { implementation(project(":feature")) }
-            }
-            kmplete {
-            $block
-                ios { infoPlist = file("../iosApp/Info.plist") }
-            }
-            """,
-        )
+        writeShared(dir, block)
         write(
             "app/build.gradle.kts",
             """
@@ -133,6 +115,38 @@ class FunctionalTest {
         File(dir, "iosApp/Info.plist").writeText(baseInfoPlist)
         return dir
     }
+
+    /** The shared module, with [block] inside `kmplete { }`; [withFeature] false drops the dependency. */
+    private fun writeShared(
+        dir: File,
+        block: String,
+        withFeature: Boolean = true,
+    ) {
+        val dependency = if (withFeature) "sourceSets.commonMain.dependencies { implementation(project(\":feature\")) }" else ""
+        File(dir, "shared/build.gradle.kts").apply { parentFile.mkdirs() }.writeText(
+            """
+            |plugins {
+            |    id("org.jetbrains.kotlin.multiplatform")
+            |    id("com.android.kotlin.multiplatform.library")
+            |    id("io.github.dbkellogg.kmplete")
+            |}
+            |kotlin {
+            |    android { namespace = "com.example.shared"; compileSdk = $compileSdk; minSdk = 24 }
+            |    iosSimulatorArm64()
+            |    $dependency
+            |}
+            |kmplete {
+            |$block
+            |    ios { infoPlist = file("../iosApp/Info.plist") }
+            |}
+            |
+            """.trimMargin(),
+        )
+    }
+
+    private fun plist(dir: File) = File(dir, "iosApp/Info.plist").readText()
+
+    private fun keys(dir: File) = KeysFile.parse(File(dir, "shared/kmplete-info-plist-keys.txt").readText())
 
     private fun runner(
         dir: File,
@@ -171,6 +185,7 @@ class FunctionalTest {
         assertContains(plist, "<key>CFBundleName</key>")
         // The microphone is a known key the block doesn't turn on: removed.
         assertFalse("NSMicrophoneUsageDescription" in plist)
+        assertEquals(setOf("NSCameraUsageDescription", "NSLocationWhenInUseUsageDescription", "NSPhotoLibraryUsageDescription"), keys(dir))
 
         // Up to date: the check passes, and a second sync changes nothing.
         runner(dir, ":shared:kmpleteCheckIos").build()
@@ -180,8 +195,8 @@ class FunctionalTest {
         // Edited by hand: check fails, naming the key and the fix.
         File(dir, "iosApp/Info.plist").writeText(plist.replace("Scan receipts.", "Something else"))
         val stale = runner(dir, ":shared:kmpleteCheckIos").buildAndFail()
-        assertContains(stale.output, "is out of date (change NSCameraUsageDescription)")
-        assertContains(stale.output, "Run ./gradlew :shared:kmpleteSyncIos")
+        assertContains(stale.output, "Info.plist (change NSCameraUsageDescription)")
+        assertContains(stale.output, "Run ./gradlew :shared:kmpleteSyncIos and commit the result")
     }
 
     @Test
@@ -193,5 +208,62 @@ class FunctionalTest {
             "kmplete-permissions needs the text iOS shows for NSCameraUsageDescription: kmplete { permissions { camera(\"…\") } }",
         )
         assertTrue(File(dir, "iosApp/Info.plist").readText() == baseInfoPlist)
+    }
+
+    @Test
+    fun `a plist key taken out of the block leaves Info plist, the app's own keys stay`() {
+        val dir = project("$block\n    ios { plist(\"UIBackgroundModes\", listOf(\"audio\")) }")
+        // The app's own key, which the plugin never wrote.
+        File(dir, "iosApp/Info.plist").writeText(plist(dir).replace("<key>CFBundleName</key>", "<key>AppOwn</key>\n\t<true/>\n\t<key>CFBundleName</key>"))
+        runner(dir, ":shared:kmpleteSyncIos").build()
+        assertContains(plist(dir), "<key>UIBackgroundModes</key>")
+        assertTrue("UIBackgroundModes" in keys(dir))
+
+        writeShared(dir, block)
+        runner(dir, ":shared:kmpleteSyncIos").build()
+        assertFalse("UIBackgroundModes" in plist(dir))
+        assertFalse("UIBackgroundModes" in keys(dir))
+        assertContains(plist(dir), "<key>AppOwn</key>")
+        runner(dir, ":shared:kmpleteCheckIos").build()
+    }
+
+    /**
+     * A module taken out of the dependencies takes its needs list with it, so its
+     * keys are no longer "known": only the key list says the plugin wrote them.
+     */
+    @Test
+    fun `a module removed from the dependencies takes its keys with it, through the key list`() {
+        val dir = project(block)
+        runner(dir, ":shared:kmpleteSyncIos").build()
+        assertContains(plist(dir), "NSCameraUsageDescription")
+
+        // Without the list (deleted), the plugin can't know: the text stays.
+        val withoutList = File(dir, "shared/kmplete-info-plist-keys.txt")
+        val list = withoutList.readText()
+        withoutList.delete()
+        writeShared(dir, "", withFeature = false)
+        runner(dir, ":shared:kmpleteSyncIos").build()
+        assertContains(plist(dir), "NSCameraUsageDescription")
+
+        // With it, the text goes.
+        withoutList.writeText(list)
+        runner(dir, ":shared:kmpleteSyncIos").build()
+        assertFalse("NSCameraUsageDescription" in plist(dir))
+        assertEquals(emptySet(), keys(dir))
+    }
+
+    @Test
+    fun `sync and check in one build, the check sees what the sync wrote`() {
+        val dir = project(block)
+        runner(dir, ":shared:kmpleteCheckIos", ":shared:kmpleteSyncIos").build()
+    }
+
+    @Test
+    fun `a missing key list fails the check`() {
+        val dir = project(block)
+        runner(dir, ":shared:kmpleteSyncIos").build()
+        File(dir, "shared/kmplete-info-plist-keys.txt").delete()
+        val result = runner(dir, ":shared:kmpleteCheckIos").buildAndFail()
+        assertContains(result.output, "kmplete-info-plist-keys.txt (missing)")
     }
 }

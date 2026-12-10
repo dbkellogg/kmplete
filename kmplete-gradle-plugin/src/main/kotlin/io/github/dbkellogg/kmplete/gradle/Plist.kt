@@ -150,18 +150,43 @@ internal object Plist {
     }
 }
 
+internal class Merge(
+    val plist: PlistValue.Dict,
+    /** Every key the plugin wrote: what the key list should say now. */
+    val written: Set<String>,
+)
+
 /**
- * Info.plist after the plan: the plan's texts and the app's own keys set, and any
- * key some module names but the plan leaves out removed. Every other key is kept.
+ * Info.plist after the plan: the plan's texts and the app's own `plist()` keys set.
+ * A key the plugin wrote before ([tracked]) or that some module names
+ * ([Plan.knownIosKeys]) is removed once nothing asks for it. Every other key is kept.
  */
 internal fun mergeInfoPlist(
     existing: PlistValue.Dict,
     plan: Plan,
     extra: Map<String, PlistValue>,
-): PlistValue.Dict {
+    tracked: Set<String>,
+): Merge {
+    val written = plan.iosTexts.keys + extra.keys
     val entries = existing.entries.toMutableMap()
-    (plan.knownIosKeys - plan.iosTexts.keys).forEach(entries::remove)
+    ((plan.knownIosKeys + tracked) - written).forEach(entries::remove)
     plan.iosTexts.forEach { (k, v) -> entries[k] = PlistValue.Str(v) }
     entries.putAll(extra)
-    return PlistValue.Dict(entries)
+    return Merge(PlistValue.Dict(entries), written.toSortedSet())
+}
+
+/**
+ * The list of Info.plist keys the plugin wrote, kept beside the build file so the
+ * plugin can remove a key once the `kmplete { }` block stops asking for it. It
+ * can't live next to Info.plist: Xcode copies files there into the app.
+ */
+internal object KeysFile {
+    private const val HEADER =
+        "# Info.plist keys written by the Kmplete Gradle plugin, so it can remove them\n" +
+            "# when they leave the kmplete { } block. Written by kmpleteSyncIos: commit it.\n"
+
+    fun parse(text: String): Set<String> =
+        text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
+
+    fun write(keys: Set<String>): String = HEADER + keys.sorted().joinToString("") { "$it\n" }
 }

@@ -20,6 +20,7 @@ import org.gradle.api.Project
 public class KmpletePlugin : Plugin<Project> {
     override fun apply(project: Project) {
         val extension = project.extensions.create("kmplete", KmpleteExtension::class.java)
+        extension.ios.keysFile.convention(project.layout.projectDirectory.file("kmplete-info-plist-keys.txt"))
 
         fun KmpleteTask.readBlock() {
             features.set(extension.features)
@@ -41,6 +42,7 @@ public class KmpletePlugin : Plugin<Project> {
             group = "kmplete"
             needsFiles.from(nativeNeeds)
             infoPlist.set(extension.ios.infoPlist)
+            keysFile.set(extension.ios.keysFile)
             plistValues.set(extension.ios.plistValues)
         }
 
@@ -54,8 +56,11 @@ public class KmpletePlugin : Plugin<Project> {
                 description = "Fails when the app's Info.plist isn't what kmpleteSyncIos would write."
                 readIos()
                 syncTaskPath.set(sync.map { it.path })
-                infoPlistContents.from(extension.ios.infoPlist.map { listOf(it) }.orElse(emptyList()))
+                checkedInFiles.from(extension.ios.infoPlist.map { listOf(it) }.orElse(emptyList()))
+                checkedInFiles.from(extension.ios.keysFile)
                 marker.set(project.layout.buildDirectory.file("kmplete/check-ios.txt"))
+                // `kmpleteSyncIos kmpleteCheckIos` in one build checks what the sync wrote.
+                mustRunAfter(sync)
             }
         project.tasks.matching { it.name == "check" }.configureEach { dependsOn(check) }
         // Xcode's build of the Kotlin framework: a stale Info.plist stops it there.

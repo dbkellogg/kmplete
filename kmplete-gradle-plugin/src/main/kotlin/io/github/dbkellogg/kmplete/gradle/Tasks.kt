@@ -57,6 +57,15 @@ public abstract class KmpleteManifestTask : KmpleteTask() {
 }
 
 /** Info.plist as the plan says it should be, or null when the plugin leaves iOS alone. */
+/** Info.plist and the list of keys the plugin wrote into it: as they are, and as they should be. */
+internal data class IosFiles(
+    val plist: String,
+    val wantedPlist: String,
+    val keys: String?,
+    val wantedKeys: String,
+)
+
+/** What the iOS tasks share: working out [IosFiles], or null when the plugin leaves iOS alone. */
 public abstract class KmpleteIosTask : KmpleteTask() {
     @get:Input
     public abstract val plistValues: MapProperty<String, PlistValue>
@@ -64,20 +73,23 @@ public abstract class KmpleteIosTask : KmpleteTask() {
     @get:Internal
     public abstract val infoPlist: RegularFileProperty
 
-    /** The file's text now, line endings aside, and what it should be. */
-    internal fun texts(): Pair<String, String>? {
+    @get:Internal
+    public abstract val keysFile: RegularFileProperty
+
+    internal fun files(): IosFiles? {
         val plan = plan()
         if (!infoPlist.isPresent) return null
         val file = infoPlist.get().asFile
         if (!file.exists()) throw GradleException("kmplete.ios.infoPlist: $file doesn't exist")
-        val current = file.readText().replace("\r\n", "\n")
-        val merged = mergeInfoPlist(Plist.parse(current, file.path), plan, plistValues.get())
-        return current to Plist.write(merged)
+        val plist = file.readText().replace("\r\n", "\n")
+        val keysOnDisk = keysFile.get().asFile.takeIf { it.exists() }?.readText()?.replace("\r\n", "\n")
+        val merge = mergeInfoPlist(Plist.parse(plist, file.path), plan, plistValues.get(), KeysFile.parse(keysOnDisk.orEmpty()))
+        return IosFiles(plist, Plist.write(merge.plist), keysOnDisk, KeysFile.write(merge.written))
     }
 }
 
-/** Writes the app's keys into its Info.plist. */
-@DisableCachingByDefault(because = "Writes a checked-in file in place")
+/** Writes the app's keys into its Info.plist, and the list of them beside the build file. */
+@DisableCachingByDefault(because = "Writes checked-in files in place")
 public abstract class KmpleteSyncIosTask : KmpleteIosTask() {
     init {
         outputs.upToDateWhen { false }
@@ -85,21 +97,25 @@ public abstract class KmpleteSyncIosTask : KmpleteIosTask() {
 
     @TaskAction
     public fun run() {
-        val (current, wanted) = texts() ?: return
-        if (current != wanted) {
-            infoPlist.get().asFile.writeText(wanted)
+        val f = files() ?: return
+        if (f.plist != f.wantedPlist) {
+            infoPlist.get().asFile.writeText(f.wantedPlist)
             logger.lifecycle("Kmplete updated ${infoPlist.get().asFile}")
+        }
+        if (f.keys != f.wantedKeys) {
+            keysFile.get().asFile.writeText(f.wantedKeys)
+            logger.lifecycle("Kmplete updated ${keysFile.get().asFile}")
         }
     }
 }
 
-/** Fails when Info.plist isn't what `kmpleteSyncIos` would write. */
-@DisableCachingByDefault(because = "Quick, and reads a checked-in file")
+/** Fails when Info.plist or the key list isn't what `kmpleteSyncIos` would write. */
+@DisableCachingByDefault(because = "Quick, and reads checked-in files")
 public abstract class KmpleteCheckIosTask : KmpleteIosTask() {
-    // The file itself, so a hand edit makes the check run again.
+    // The files themselves, so a hand edit makes the check run again.
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NONE)
-    public abstract val infoPlistContents: ConfigurableFileCollection
+    public abstract val checkedInFiles: ConfigurableFileCollection
 
     @get:OutputFile
     public abstract val marker: RegularFileProperty
@@ -109,10 +125,11 @@ public abstract class KmpleteCheckIosTask : KmpleteIosTask() {
 
     @TaskAction
     public fun run() {
-        val (current, wanted) = texts() ?: return marker.get().asFile.writeText("no Info.plist\n")
-        if (current != wanted) {
-            val before = Plist.parse(current, "").entries
-            val after = Plist.parse(wanted, "").entries
+        val f = files() ?: return marker.get().asFile.writeText("no Info.plist\n")
+        val problems = mutableListOf<String>()
+        if (f.plist != f.wantedPlist) {
+            val before = Plist.parse(f.plist, "").entries
+            val after = Plist.parse(f.wantedPlist, "").entries
             val changes =
                 (before.keys + after.keys).sorted().mapNotNull { k ->
                     when {
@@ -122,9 +139,14 @@ public abstract class KmpleteCheckIosTask : KmpleteIosTask() {
                         else -> null
                     }
                 }
-            val what = if (changes.isEmpty()) "only its formatting differs" else changes.joinToString()
+            problems += "${infoPlist.get().asFile} (${if (changes.isEmpty()) "only its formatting differs" else changes.joinToString()})"
+        }
+        if (f.keys != f.wantedKeys) {
+            problems += "${keysFile.get().asFile} (${if (f.keys == null) "missing" else "its list of keys differs"})"
+        }
+        if (problems.isNotEmpty()) {
             throw GradleException(
-                "${infoPlist.get().asFile} is out of date ($what). Run ./gradlew ${syncTaskPath.get()} and commit it.",
+                "Out of date: ${problems.joinToString("; ")}. Run ./gradlew ${syncTaskPath.get()} and commit the result.",
             )
         }
         marker.get().asFile.writeText("up to date\n")

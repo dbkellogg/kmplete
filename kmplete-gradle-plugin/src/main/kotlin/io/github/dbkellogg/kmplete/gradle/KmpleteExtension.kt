@@ -114,10 +114,14 @@ public abstract class KmpleteExtension
             public abstract val infoPlist: RegularFileProperty
 
             /**
-             * Info.plist keys of the app's own. Kept up to date while declared; the
-             * plugin can't tell one apart from the app's other keys once it's
-             * removed here, so take it out of Info.plist by hand then.
+             * The list of keys the plugin wrote into Info.plist, so it can remove one
+             * when it leaves this block. Checked in. Defaults to
+             * `kmplete-info-plist-keys.txt` beside this build file; keep it out of the
+             * Xcode project folder, or Xcode copies it into the app.
              */
+            public abstract val keysFile: RegularFileProperty
+
+            /** Info.plist keys of the app's own. Removed from Info.plist when removed here. */
             public abstract val plistValues: MapProperty<String, PlistValue>
 
             public fun plist(

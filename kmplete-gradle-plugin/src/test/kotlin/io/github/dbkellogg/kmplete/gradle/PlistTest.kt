@@ -130,13 +130,17 @@ class PlistTest {
     }
 
     @Test
-    fun `merge sets the plan's texts, removes known keys turned off, keeps the rest`() {
+    fun `merge sets what's asked for, removes what's no longer asked for, keeps the rest`() {
         val existing =
             PlistValue.Dict(
                 mapOf(
                     "CFBundleName" to PlistValue.Str("App"),
                     "NSCameraUsageDescription" to PlistValue.Str("old camera text"),
+                    // Known (a module names it) but turned off.
                     "NSMicrophoneUsageDescription" to PlistValue.Str("no longer used"),
+                    // Written by the plugin before, now out of the block.
+                    "UIBackgroundModes" to PlistValue.Arr(listOf(PlistValue.Str("audio"))),
+                    // The app's own: neither known nor written by the plugin.
                     "MyOwnKey" to PlistValue.Str("the app's own"),
                 ),
             )
@@ -146,7 +150,13 @@ class PlistTest {
                 iosTexts = mapOf("NSCameraUsageDescription" to "new camera text"),
                 knownIosKeys = setOf("NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSFaceIDUsageDescription"),
             )
-        val merged = mergeInfoPlist(existing, plan, mapOf("UIRequiresFullScreen" to PlistValue.Bool(true)))
+        val merge =
+            mergeInfoPlist(
+                existing,
+                plan,
+                extra = mapOf("UIRequiresFullScreen" to PlistValue.Bool(true)),
+                tracked = setOf("NSCameraUsageDescription", "UIBackgroundModes"),
+            )
         assertEquals(
             mapOf(
                 "CFBundleName" to PlistValue.Str("App"),
@@ -154,7 +164,16 @@ class PlistTest {
                 "MyOwnKey" to PlistValue.Str("the app's own"),
                 "UIRequiresFullScreen" to PlistValue.Bool(true),
             ),
-            merged.entries,
+            merge.plist.entries,
         )
+        assertEquals(setOf("NSCameraUsageDescription", "UIRequiresFullScreen"), merge.written)
+    }
+
+    @Test
+    fun `the key list round-trips and ignores comments and blank lines`() {
+        val text = KeysFile.write(setOf("B", "A"))
+        assertTrue(text.startsWith("# "))
+        assertTrue(text.endsWith("A\nB\n"))
+        assertEquals(setOf("A", "B"), KeysFile.parse(text + "\n  \n# note\n"))
     }
 }

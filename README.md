@@ -168,14 +168,16 @@ kmplete {
   kmplete-biometrics needs "faceId": kmplete { biometrics("…") }
   ```
 
-- **Turning a feature off removes its keys.** Take `camera(...)` out of the block
-  and `NSCameraUsageDescription` leaves Info.plist on the next sync.
 - **Anything else**: `android { permission("android.permission.VIBRATE") }` and
-  `ios { plist("UIRequiresFullScreen", true) }`. The plugin keeps these up to date
-  while they're declared, but can't tell them apart from the app's own keys once
-  they're removed from the block: take those out of Info.plist by hand.
-- Info.plist must be XML (Xcode's default). Comments in it are dropped, as Xcode
-  drops them.
+  `ios { plist("UIBackgroundModes", listOf("audio")) }`.
+- **Taking something out of the block takes it out of the app.** Remove `camera(...)`
+  or a `plist(...)` key, or drop a Kmplete module, and its keys leave Info.plist on
+  the next sync. Keys the plugin never wrote are left alone. To know what it wrote,
+  the plugin keeps a list in `kmplete-info-plist-keys.txt` beside the build file:
+  commit it. (Not beside Info.plist: Xcode copies files there into the app.) A
+  stale key matters: App Review rejects background modes an app doesn't use.
+- Info.plist must be XML (Xcode's default). Comments in it are dropped, as Apple's
+  `plutil` and PlistBuddy drop them.
 
 ## Building
 
