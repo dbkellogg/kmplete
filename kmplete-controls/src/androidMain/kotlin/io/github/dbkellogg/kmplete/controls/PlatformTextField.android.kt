@@ -15,4 +15,6 @@ internal actual fun PlatformTextField(
     enabled: Boolean,
     imeAction: ImeAction,
     onImeAction: (() -> Unit)?,
-): Unit = ThemedTextField(value, onValueChange, modifier, kind, placeholder, enabled, imeAction, onImeAction)
+    minLines: Int,
+    maxLines: Int,
+): Unit = ThemedTextField(value, onValueChange, modifier, kind, placeholder, enabled, imeAction, onImeAction, minLines, maxLines)

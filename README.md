@@ -22,7 +22,7 @@ Kmplete is three things that work together:
 | `kmplete-storage` | Encrypted key-value storage | Built |
 | `kmplete-biometrics` | Face ID, Touch ID, Android biometrics, and biometric-protected secrets | Built |
 | `kmplete-permissions` | Ask for and check permissions, with the same answers on both platforms | Built |
-| `kmplete-controls` | Native controls for Compose: a text field that is a real UITextField on iOS | Built |
+| `kmplete-controls` | Native controls for Compose: a text field that is a real UITextField (or UITextView) on iOS | Built |
 | `kmplete-push` | Push notifications (FCM and APNs) | Planned |
 
 Android 7.0 (API 24) and iOS 16 or later.
@@ -161,7 +161,12 @@ rather than a text area.
 - **Follows the iOS text size and dark mode**, like any iOS control. An app that
   sets its own light or dark look sets it on its window
   (`overrideUserInterfaceStyle`), so the fields match.
-- Single line for now. On iPhone the number and decimal pads have no Return key.
+- **More than one line**: `minLines = 3, maxLines = 6` grows the field with the text,
+  then scrolls; on iOS it's then a real `UITextView`, with a placeholder and the
+  same look. Return adds a line, unless `imeAction` is set (Done, Next, …): then it
+  runs the action, as in Compose. It stays above the keyboard as it grows.
+  Passwords are one line only.
+- On iPhone the number and decimal pads have no Return key.
 
 ## Gradle plugin
 

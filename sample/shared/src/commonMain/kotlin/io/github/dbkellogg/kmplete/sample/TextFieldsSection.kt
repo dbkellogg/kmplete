@@ -30,6 +30,7 @@ internal fun TextFieldsSection() {
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
     val style = if (themed) TextFieldStyle.Themed else TextFieldStyle.Native
 
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -50,6 +51,8 @@ internal fun TextFieldsSection() {
             imeAction = ImeAction.Done,
             style = style,
         )
+        // More than one line: grows from 3 to 6 lines, then scrolls. Return adds a line.
+        KmpleteTextField(notes, { notes = it }, placeholder = "Notes", style = style, minLines = 3, maxLines = 6)
         // Focus moves between these fields and plain Compose ones, either way.
         OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("A plain Compose field") }, singleLine = true)
         Text("Name: \"$name\", email: \"$email\", password: ${password.length} characters, code: \"$code\"", style = MaterialTheme.typography.bodyMedium)

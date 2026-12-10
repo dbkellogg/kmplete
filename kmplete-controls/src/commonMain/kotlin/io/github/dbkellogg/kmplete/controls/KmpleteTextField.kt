@@ -31,10 +31,15 @@ public enum class TextFieldStyle {
 }
 
 /**
- * A single-line text field. [kind] sets the keyboard, AutoFill and hiding of
- * the text; [style] picks the platform's own control or Compose's themed one.
+ * A text field. [kind] sets the keyboard, AutoFill and hiding of the text;
+ * [style] picks the platform's own control or Compose's themed one.
  *
- * [imeAction] picks the Return key. When [onImeAction] is null, Next and
+ * One line by default. With [maxLines] above 1 it grows with the text from
+ * [minLines] to [maxLines] lines, then scrolls; on iOS the native style is
+ * then a UITextView. Passwords are one line only.
+ *
+ * [imeAction] picks the Return key. On more than one line, Return adds a line
+ * unless [imeAction] is set to something other than Default. When [onImeAction] is null, Next and
  * Previous move focus and the others close the keyboard, as in Compose.
  * It fills the width unless [modifier] sets one, in both styles.
  * Focus works through the usual modifiers, such as `Modifier.focusRequester`,
@@ -51,11 +56,23 @@ public fun KmpleteTextField(
     imeAction: ImeAction = ImeAction.Default,
     onImeAction: (() -> Unit)? = null,
     style: TextFieldStyle = TextFieldStyle.Native,
+    minLines: Int = 1,
+    maxLines: Int = 1,
 ) {
+    checkLines(kind, minLines, maxLines)
     when (style) {
-        TextFieldStyle.Native -> PlatformTextField(value, onValueChange, modifier, kind, placeholder, enabled, imeAction, onImeAction)
-        TextFieldStyle.Themed -> ThemedTextField(value, onValueChange, modifier, kind, placeholder, enabled, imeAction, onImeAction)
+        TextFieldStyle.Native -> PlatformTextField(value, onValueChange, modifier, kind, placeholder, enabled, imeAction, onImeAction, minLines, maxLines)
+        TextFieldStyle.Themed -> ThemedTextField(value, onValueChange, modifier, kind, placeholder, enabled, imeAction, onImeAction, minLines, maxLines)
     }
+}
+
+internal fun checkLines(
+    kind: TextKind,
+    minLines: Int,
+    maxLines: Int,
+) {
+    require(minLines >= 1 && maxLines >= minLines) { "Lines must be 1 <= minLines <= maxLines; got $minLines and $maxLines" }
+    require(maxLines == 1 || !kind.traits.secure) { "A $kind field is one line only; got maxLines = $maxLines" }
 }
 
 /** The platform's own control; Android's is the Material field. */
@@ -69,6 +86,8 @@ internal expect fun PlatformTextField(
     enabled: Boolean,
     imeAction: ImeAction,
     onImeAction: (() -> Unit)?,
+    minLines: Int,
+    maxLines: Int,
 )
 
 @Composable
@@ -81,6 +100,8 @@ internal fun ThemedTextField(
     enabled: Boolean,
     imeAction: ImeAction,
     onImeAction: (() -> Unit)?,
+    minLines: Int,
+    maxLines: Int,
 ) {
     val traits = kind.traits
     OutlinedTextField(
@@ -98,6 +119,8 @@ internal fun ThemedTextField(
                 imeAction = imeAction,
             ),
         keyboardActions = onImeAction?.let { action -> KeyboardActions(onAny = { action() }) } ?: KeyboardActions.Default,
-        singleLine = true,
+        singleLine = maxLines == 1,
+        minLines = minLines,
+        maxLines = maxLines,
     )
 }

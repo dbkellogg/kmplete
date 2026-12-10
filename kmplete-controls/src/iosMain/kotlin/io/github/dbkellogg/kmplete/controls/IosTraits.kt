@@ -23,7 +23,8 @@ import platform.UIKit.UITextContentTypePassword
 import platform.UIKit.UITextContentTypeTelephoneNumber
 import platform.UIKit.UITextContentTypeURL
 import platform.UIKit.UITextContentTypeUsername
-import platform.UIKit.UITextField
+import platform.UIKit.UIResponder
+import platform.UIKit.UITextInputTraitsProtocol
 import platform.UIKit.UITextSpellCheckingType
 import platform.UIKit.reloadInputViews
 
@@ -102,11 +103,12 @@ internal val ImeAction.uiReturnKeyType: UIReturnKeyType
 /**
  * Sets the keyboard and AutoFill for [kind], and the Return key for [imeAction].
  * Only what changed is set: setting secureTextEntry again would clear the text.
+ * Works on a UITextField and a UITextView alike.
  */
-internal fun UITextField.configure(
+internal fun <T> T.configure(
     kind: TextKind,
     imeAction: ImeAction,
-) {
+) where T : UIResponder, T : UITextInputTraitsProtocol {
     val t = kind.iosTraits
     val returnKey = imeAction.uiReturnKeyType
     var keyboardChanged = false
