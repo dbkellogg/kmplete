@@ -3,6 +3,7 @@ package io.github.dbkellogg.kmplete.gradle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PlistTest {
@@ -167,6 +168,79 @@ class PlistTest {
             merge.plist.entries,
         )
         assertEquals(setOf("NSCameraUsageDescription", "UIRequiresFullScreen"), merge.written)
+    }
+
+    private fun modes(vararg m: String) = PlistValue.Arr(m.map { PlistValue.Str(it) })
+
+    private val pushPlan =
+        Plan(
+            androidPermissions = emptyList(),
+            iosTexts = emptyMap(),
+            knownIosKeys = emptySet(),
+            iosEntitlements = mapOf("aps-environment" to PlistValue.Str("development")),
+            knownEntitlements = setOf("aps-environment"),
+            iosBackgroundModes = setOf("remote-notification"),
+            knownBackgroundModes = setOf("remote-notification"),
+        )
+
+    @Test
+    fun `background modes are added beside the app's own, and tracked one by one`() {
+        val existing = PlistValue.Dict(mapOf("UIBackgroundModes" to modes("audio")))
+        val merge = mergeInfoPlist(existing, pushPlan, emptyMap(), emptySet())
+        assertEquals(modes("audio", "remote-notification"), merge.plist.entries["UIBackgroundModes"])
+        assertEquals(setOf("UIBackgroundModes/remote-notification"), merge.written)
+    }
+
+    @Test
+    fun `a background mode no longer asked for is removed, and the key with it when empty`() {
+        val off = pushPlan.copy(iosBackgroundModes = emptySet())
+        val withAudio = PlistValue.Dict(mapOf("UIBackgroundModes" to modes("audio", "remote-notification")))
+        assertEquals(modes("audio"), mergeInfoPlist(withAudio, off, emptyMap(), emptySet()).plist.entries["UIBackgroundModes"])
+
+        val alone = PlistValue.Dict(mapOf("UIBackgroundModes" to modes("remote-notification")))
+        val merge = mergeInfoPlist(alone, off, emptyMap(), setOf("UIBackgroundModes/remote-notification"))
+        assertFalse("UIBackgroundModes" in merge.plist.entries)
+        assertEquals(emptySet(), merge.written)
+    }
+
+    @Test
+    fun `a tracked background mode no module names any more is removed too`() {
+        val existing = PlistValue.Dict(mapOf("UIBackgroundModes" to modes("fetch", "location")))
+        val plan = pushPlan.copy(iosBackgroundModes = emptySet())
+        val merge = mergeInfoPlist(existing, plan, emptyMap(), setOf("UIBackgroundModes/fetch"))
+        assertEquals(modes("location"), merge.plist.entries["UIBackgroundModes"])
+    }
+
+    @Test
+    fun `the app's own UIBackgroundModes owns the list`() {
+        val existing = PlistValue.Dict(mapOf("UIBackgroundModes" to modes("audio")))
+        val merge = mergeInfoPlist(existing, pushPlan, mapOf("UIBackgroundModes" to modes("fetch")), emptySet())
+        assertEquals(modes("fetch"), merge.plist.entries["UIBackgroundModes"])
+        assertEquals(setOf("UIBackgroundModes"), merge.written)
+    }
+
+    @Test
+    fun `entitlements are set, removed when off, and the app's own kept`() {
+        val existing =
+            PlistValue.Dict(
+                mapOf(
+                    "com.apple.developer.associated-domains" to modes("applinks:example.com"),
+                    "com.apple.security.application-groups" to modes("group.old"),
+                ),
+            )
+        val on = mergeEntitlements(existing, pushPlan, tracked = setOf("entitlements/com.apple.security.application-groups"))
+        assertEquals(
+            mapOf(
+                "aps-environment" to PlistValue.Str("development"),
+                "com.apple.developer.associated-domains" to modes("applinks:example.com"),
+            ),
+            on.plist.entries,
+        )
+        assertEquals(setOf("entitlements/aps-environment"), on.written)
+
+        val off = mergeEntitlements(on.plist, pushPlan.copy(iosEntitlements = emptyMap()), on.written)
+        assertEquals(setOf("com.apple.developer.associated-domains"), off.plist.entries.keys)
+        assertEquals(emptySet(), off.written)
     }
 
     @Test

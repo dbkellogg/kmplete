@@ -157,9 +157,10 @@ internal class Merge(
 )
 
 /**
- * Info.plist after the plan: the plan's texts and the app's own `plist()` keys set.
- * A key the plugin wrote before ([tracked]) or that some module names
- * ([Plan.knownIosKeys]) is removed once nothing asks for it. Every other key is kept.
+ * Info.plist after the plan: the plan's texts and background modes and the app's
+ * own `plist()` keys set. A key the plugin wrote before ([tracked]) or that some
+ * module names ([Plan.knownIosKeys]) is removed once nothing asks for it; so is a
+ * background mode. Every other key, and every other background mode, is kept.
  */
 internal fun mergeInfoPlist(
     existing: PlistValue.Dict,
@@ -167,23 +168,69 @@ internal fun mergeInfoPlist(
     extra: Map<String, PlistValue>,
     tracked: Set<String>,
 ): Merge {
-    val written = plan.iosTexts.keys + extra.keys
+    val written = (plan.iosTexts.keys + extra.keys).toMutableSet()
     val entries = existing.entries.toMutableMap()
     ((plan.knownIosKeys + tracked) - written).forEach(entries::remove)
     plan.iosTexts.forEach { (k, v) -> entries[k] = PlistValue.Str(v) }
+
+    // The app's own plist("UIBackgroundModes", ...) owns the whole list.
+    if (BACKGROUND_MODES !in extra) {
+        val trackedModes = tracked.mapNotNull { it.removePrefixOrNull("$BACKGROUND_MODES/") }
+        val before = (entries[BACKGROUND_MODES] as? PlistValue.Arr)?.items.orEmpty()
+        val drop = (plan.knownBackgroundModes + trackedModes) - plan.iosBackgroundModes
+        val kept = before.filterNot { it is PlistValue.Str && it.value in drop }
+        val added = (plan.iosBackgroundModes - kept.mapNotNull { (it as? PlistValue.Str)?.value }.toSet()).sorted()
+        val after = kept + added.map { PlistValue.Str(it) }
+        when {
+            after == before -> Unit
+            after.isEmpty() -> entries.remove(BACKGROUND_MODES)
+            else -> entries[BACKGROUND_MODES] = PlistValue.Arr(after)
+        }
+        written += plan.iosBackgroundModes.map { "$BACKGROUND_MODES/$it" }
+    }
+
     entries.putAll(extra)
     return Merge(PlistValue.Dict(entries), written.toSortedSet())
 }
 
 /**
- * The list of Info.plist keys the plugin wrote, kept beside the build file so the
- * plugin can remove a key once the `kmplete { }` block stops asking for it. It
- * can't live next to Info.plist: Xcode copies files there into the app.
+ * The app's `.entitlements` after the plan: the entitlements it needs set, and one
+ * the plugin wrote before or that some module names removed once nothing needs it.
+ * Tracked in the key list as `entitlements/<key>`.
+ */
+internal fun mergeEntitlements(
+    existing: PlistValue.Dict,
+    plan: Plan,
+    tracked: Set<String>,
+): Merge {
+    val trackedKeys = tracked.mapNotNull { it.removePrefixOrNull(ENTITLEMENTS_PREFIX) }
+    val entries = existing.entries.toMutableMap()
+    ((plan.knownEntitlements + trackedKeys) - plan.iosEntitlements.keys).forEach(entries::remove)
+    entries.putAll(plan.iosEntitlements)
+    return Merge(PlistValue.Dict(entries), plan.iosEntitlements.keys.map { ENTITLEMENTS_PREFIX + it }.toSortedSet())
+}
+
+internal const val BACKGROUND_MODES = "UIBackgroundModes"
+internal const val ENTITLEMENTS_PREFIX = "entitlements/"
+
+/** An empty `.entitlements` file, as Xcode writes one. */
+internal val EMPTY_PLIST = PlistValue.Dict(emptyMap())
+
+private fun String.removePrefixOrNull(prefix: String): String? = if (startsWith(prefix)) removePrefix(prefix) else null
+
+/**
+ * The list of what the plugin wrote, kept beside the build file so the plugin can
+ * remove an entry once the `kmplete { }` block stops asking for it. It can't live
+ * next to Info.plist: Xcode copies files there into the app.
+ *
+ * One entry a line: an Info.plist key (`NSCameraUsageDescription`), a background
+ * mode (`UIBackgroundModes/remote-notification`) or an entitlement
+ * (`entitlements/aps-environment`).
  */
 internal object KeysFile {
     private const val HEADER =
-        "# Info.plist keys written by the Kmplete Gradle plugin, so it can remove them\n" +
-            "# when they leave the kmplete { } block. Written by kmpleteSyncIos: commit it.\n"
+        "# Info.plist keys and entitlements written by the Kmplete Gradle plugin, so it can\n" +
+            "# remove them when they leave the kmplete { } block. Written by kmpleteSyncIos: commit it.\n"
 
     fun parse(text: String): Set<String> =
         text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()

@@ -10,6 +10,7 @@ class PlannerTest {
     /** The real needs files the modules publish. */
     private val permissions = NeedsFormat.read(File("../kmplete-permissions/kmplete-needs.json"))
     private val biometrics = NeedsFormat.read(File("../kmplete-biometrics/kmplete-needs.json"))
+    private val push = NeedsFormat.read(File("../kmplete-push/kmplete-needs.json"))
 
     @Test
     fun `turns features into permissions and texts`() {
@@ -89,8 +90,58 @@ class PlannerTest {
     }
 
     @Test
+    fun `push needs the aps-environment entitlement, and silent push a background mode`() {
+        val plain = Planner.plan(listOf(push), mapOf("push" to ""))
+        assertEquals(mapOf("aps-environment" to PlistValue.Str("development")), plain.iosEntitlements)
+        assertEquals(emptySet(), plain.iosBackgroundModes)
+        assertEquals(setOf("remote-notification"), plain.knownBackgroundModes)
+        assertEquals(setOf("aps-environment"), plain.knownEntitlements)
+        assertTrue(AndroidPermission("android.permission.POST_NOTIFICATIONS") in plain.androidPermissions)
+
+        val silent = Planner.plan(listOf(push), mapOf("push" to "", "silentPush" to ""))
+        assertEquals(setOf("remote-notification"), silent.iosBackgroundModes)
+    }
+
+    @Test
+    fun `push left out of the block fails, naming the fix`() {
+        val e = assertFailsWith<KmpleteConfigException> { Planner.plan(listOf(push), emptyMap()) }
+        assertEquals(listOf("kmplete-push needs \"push\": kmplete { push() }"), e.problems)
+    }
+
+    @Test
+    fun `two features needing one entitlement with different values is an error`() {
+        val a = ModuleNeeds("a", listOf(Feature("x", "x()", iosEntitlements = mapOf("k" to PlistValue.Bool(true)))))
+        val b = ModuleNeeds("b", listOf(Feature("y", "y()", iosEntitlements = mapOf("k" to PlistValue.Bool(false)))))
+        val e = assertFailsWith<KmpleteConfigException> { Planner.plan(listOf(a, b), mapOf("x" to "", "y" to "")) }
+        assertEquals(listOf("two turned-on features need different values for the entitlement k"), e.problems)
+    }
+
+    @Test
+    fun `reads entitlements of every kind, and refuses others`() {
+        val needs =
+            NeedsFormat.parse(
+                """{"schema": 2, "module": "m", "features": {"f": {"dsl": "f()", "ios": {
+                    "entitlements": {"s": "v", "b": true, "a": ["x", "y"]}, "backgroundModes": ["fetch"]}}}}""",
+                "m.json",
+            )
+        val f = needs.features.single()
+        assertEquals(
+            mapOf(
+                "s" to PlistValue.Str("v"),
+                "b" to PlistValue.Bool(true),
+                "a" to PlistValue.Arr(listOf(PlistValue.Str("x"), PlistValue.Str("y"))),
+            ),
+            f.iosEntitlements,
+        )
+        assertEquals(listOf("fetch"), f.iosBackgroundModes)
+        assertFailsWith<IllegalArgumentException> {
+            NeedsFormat.parse("""{"schema": 2, "module": "m", "features": {"f": {"dsl": "f()", "ios": {"entitlements": {"n": 1}}}}}""", "m.json")
+        }
+    }
+
+    @Test
     fun `a newer needs format asks for a newer plugin`() {
-        val e = assertFailsWith<IllegalArgumentException> { NeedsFormat.parse("""{"schema": 2, "module": "m"}""", "m.json") }
+        val e = assertFailsWith<IllegalArgumentException> { NeedsFormat.parse("""{"schema": 3, "module": "m"}""", "m.json") }
         assertTrue("update the Kmplete Gradle plugin" in e.message!!)
     }
 

@@ -27,6 +27,10 @@ internal data class Feature(
     val androidPermissions: List<AndroidPermission> = emptyList(),
     /** The Info.plist key that holds the text the user sees, if iOS asks for one. */
     val iosUsageKey: String? = null,
+    /** Entries for the app's `.entitlements` file, such as `aps-environment`. */
+    val iosEntitlements: Map<String, PlistValue> = emptyMap(),
+    /** Entries for Info.plist's `UIBackgroundModes`, such as `remote-notification`. */
+    val iosBackgroundModes: List<String> = emptyList(),
 )
 
 /** A `<uses-permission>`, with `android:maxSdkVersion` when it only applies up to a level. */
@@ -36,8 +40,13 @@ public data class AndroidPermission(
 ) : Serializable
 
 internal object NeedsFormat {
-    /** The newest needs format this plugin reads. A module with a newer one needs a newer plugin. */
-    const val SCHEMA = 1
+    /**
+     * The newest needs format this plugin reads. A module with a newer one needs a newer plugin.
+     *
+     * 2 added `ios.entitlements` and `ios.backgroundModes`; a module that uses them
+     * says 2, so an older plugin fails instead of skipping them.
+     */
+    const val SCHEMA = 2
 
     fun read(file: File): ModuleNeeds = parse(file.readText(), file.path)
 
@@ -72,8 +81,21 @@ internal object NeedsFormat {
                             }
                         } ?: emptyList(),
                     iosUsageKey = ios["usageKey"] as? String,
+                    iosEntitlements =
+                        (ios["entitlements"] as? Map<*, *> ?: emptyMap<Any, Any>())
+                            .map { (k, v) -> k as String to (entitlementValue(v) ?: fail("feature $id: entitlement $k is not a string, boolean or list of strings")) }
+                            .toMap(),
+                    iosBackgroundModes = (ios["backgroundModes"] as? List<*>)?.map { it as String } ?: emptyList(),
                 )
             }
         return ModuleNeeds(module, features)
     }
+
+    private fun entitlementValue(v: Any?): PlistValue? =
+        when (v) {
+            is String -> PlistValue.Str(v)
+            is Boolean -> PlistValue.Bool(v)
+            is List<*> -> if (v.all { it is String }) PlistValue.Arr(v.map { PlistValue.Str(it as String) }) else null
+            else -> null
+        }
 }

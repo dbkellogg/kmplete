@@ -56,14 +56,23 @@ public abstract class KmpleteManifestTask : KmpleteTask() {
     }
 }
 
-/** Info.plist as the plan says it should be, or null when the plugin leaves iOS alone. */
-/** Info.plist and the list of keys the plugin wrote into it: as they are, and as they should be. */
+/** A checked-in file: as it is (null when missing), and as it should be (null when it shouldn't exist). */
+internal data class FileState(
+    val path: java.io.File,
+    val now: String?,
+    val wanted: String?,
+) {
+    val upToDate: Boolean get() = now == wanted
+}
+
+/** Info.plist, the entitlements and the list of what the plugin wrote: as they are, and as they should be. */
 internal data class IosFiles(
-    val plist: String,
-    val wantedPlist: String,
-    val keys: String?,
-    val wantedKeys: String,
-)
+    val plist: FileState,
+    val entitlements: FileState?,
+    val keys: FileState,
+) {
+    val all: List<FileState> get() = listOfNotNull(plist, entitlements, keys)
+}
 
 /** What the iOS tasks share: working out [IosFiles], or null when the plugin leaves iOS alone. */
 public abstract class KmpleteIosTask : KmpleteTask() {
@@ -74,6 +83,9 @@ public abstract class KmpleteIosTask : KmpleteTask() {
     public abstract val infoPlist: RegularFileProperty
 
     @get:Internal
+    public abstract val entitlementsFile: RegularFileProperty
+
+    @get:Internal
     public abstract val keysFile: RegularFileProperty
 
     internal fun files(): IosFiles? {
@@ -81,14 +93,41 @@ public abstract class KmpleteIosTask : KmpleteTask() {
         if (!infoPlist.isPresent) return null
         val file = infoPlist.get().asFile
         if (!file.exists()) throw GradleException("kmplete.ios.infoPlist: $file doesn't exist")
-        val plist = file.readText().replace("\r\n", "\n")
-        val keysOnDisk = keysFile.get().asFile.takeIf { it.exists() }?.readText()?.replace("\r\n", "\n")
-        val merge = mergeInfoPlist(Plist.parse(plist, file.path), plan, plistValues.get(), KeysFile.parse(keysOnDisk.orEmpty()))
-        return IosFiles(plist, Plist.write(merge.plist), keysOnDisk, KeysFile.write(merge.written))
+        val plist = file.read()!!
+        val keysPath = keysFile.get().asFile
+        val keysOnDisk = keysPath.read()
+        val tracked = KeysFile.parse(keysOnDisk.orEmpty())
+        val merge = mergeInfoPlist(Plist.parse(plist, file.path), plan, plistValues.get(), tracked)
+
+        val entitlementsPath = entitlementsFile.orNull?.asFile
+        val needsEntitlements = plan.iosEntitlements.isNotEmpty()
+        if (needsEntitlements && entitlementsPath == null) {
+            throw GradleException(
+                "The kmplete { } block turns on entitlements (${plan.iosEntitlements.keys.joinToString()}), " +
+                    "but has no entitlements file: ios { entitlements = file(\"../iosApp/App.entitlements\") }, " +
+                    "and set CODE_SIGN_ENTITLEMENTS to it in the Xcode project.",
+            )
+        }
+        val entitlements =
+            entitlementsPath?.let { path ->
+                val now = path.read()
+                if (now == null && !needsEntitlements) return@let null
+                val merged = mergeEntitlements(now?.let { Plist.parse(it, path.path) } ?: EMPTY_PLIST, plan, tracked)
+                FileState(path, now, Plist.write(merged.plist)) to merged.written
+            }
+
+        val written = merge.written + entitlements?.second.orEmpty()
+        return IosFiles(
+            plist = FileState(file, plist, Plist.write(merge.plist)),
+            entitlements = entitlements?.first,
+            keys = FileState(keysPath, keysOnDisk, KeysFile.write(written)),
+        )
     }
+
+    private fun java.io.File.read(): String? = takeIf { it.exists() }?.readText()?.replace("\r\n", "\n")
 }
 
-/** Writes the app's keys into its Info.plist, and the list of them beside the build file. */
+/** Writes the app's keys into its Info.plist and entitlements, and the list of them beside the build file. */
 @DisableCachingByDefault(because = "Writes checked-in files in place")
 public abstract class KmpleteSyncIosTask : KmpleteIosTask() {
     init {
@@ -98,18 +137,16 @@ public abstract class KmpleteSyncIosTask : KmpleteIosTask() {
     @TaskAction
     public fun run() {
         val f = files() ?: return
-        if (f.plist != f.wantedPlist) {
-            infoPlist.get().asFile.writeText(f.wantedPlist)
-            logger.lifecycle("Kmplete updated ${infoPlist.get().asFile}")
-        }
-        if (f.keys != f.wantedKeys) {
-            keysFile.get().asFile.writeText(f.wantedKeys)
-            logger.lifecycle("Kmplete updated ${keysFile.get().asFile}")
+        for (state in f.all) {
+            if (state.upToDate || state.wanted == null) continue
+            state.path.parentFile?.mkdirs()
+            state.path.writeText(state.wanted)
+            logger.lifecycle("Kmplete updated ${state.path}")
         }
     }
 }
 
-/** Fails when Info.plist or the key list isn't what `kmpleteSyncIos` would write. */
+/** Fails when Info.plist, the entitlements or the key list isn't what `kmpleteSyncIos` would write. */
 @DisableCachingByDefault(because = "Quick, and reads checked-in files")
 public abstract class KmpleteCheckIosTask : KmpleteIosTask() {
     // The files themselves, so a hand edit makes the check run again.
@@ -127,22 +164,9 @@ public abstract class KmpleteCheckIosTask : KmpleteIosTask() {
     public fun run() {
         val f = files() ?: return marker.get().asFile.writeText("no Info.plist\n")
         val problems = mutableListOf<String>()
-        if (f.plist != f.wantedPlist) {
-            val before = Plist.parse(f.plist, "").entries
-            val after = Plist.parse(f.wantedPlist, "").entries
-            val changes =
-                (before.keys + after.keys).sorted().mapNotNull { k ->
-                    when {
-                        k !in before -> "add $k"
-                        k !in after -> "remove $k"
-                        before[k] != after[k] -> "change $k"
-                        else -> null
-                    }
-                }
-            problems += "${infoPlist.get().asFile} (${if (changes.isEmpty()) "only its formatting differs" else changes.joinToString()})"
-        }
-        if (f.keys != f.wantedKeys) {
-            problems += "${keysFile.get().asFile} (${if (f.keys == null) "missing" else "its list of keys differs"})"
+        for ((state, plist) in listOf(f.plist to true, f.entitlements to true, f.keys to false)) {
+            if (state == null || state.upToDate) continue
+            problems += "${state.path} (${describe(state, plist)})"
         }
         if (problems.isNotEmpty()) {
             throw GradleException(
@@ -150,5 +174,25 @@ public abstract class KmpleteCheckIosTask : KmpleteIosTask() {
             )
         }
         marker.get().asFile.writeText("up to date\n")
+    }
+
+    private fun describe(
+        state: FileState,
+        plist: Boolean,
+    ): String {
+        if (state.now == null) return "missing"
+        if (!plist) return "its list of keys differs"
+        val before = Plist.parse(state.now, "").entries
+        val after = Plist.parse(state.wanted!!, "").entries
+        val changes =
+            (before.keys + after.keys).sorted().mapNotNull { k ->
+                when {
+                    k !in before -> "add $k"
+                    k !in after -> "remove $k"
+                    before[k] != after[k] -> "change $k"
+                    else -> null
+                }
+            }
+        return if (changes.isEmpty()) "only its formatting differs" else changes.joinToString()
     }
 }

@@ -13,6 +13,14 @@ internal data class Plan(
      * include is removed from Info.plist: the app turned that feature off.
      */
     val knownIosKeys: Set<String>,
+    /** The app's `.entitlements` entries the turned-on features need. */
+    val iosEntitlements: Map<String, PlistValue> = emptyMap(),
+    /** Every entitlement some module's needs name; one the plan doesn't include is removed. */
+    val knownEntitlements: Set<String> = emptySet(),
+    /** The `UIBackgroundModes` entries the turned-on features need. */
+    val iosBackgroundModes: Set<String> = emptySet(),
+    /** Every background mode some module's needs name; one the plan doesn't include is removed. */
+    val knownBackgroundModes: Set<String> = emptySet(),
 )
 
 internal class KmpleteConfigException(
@@ -89,6 +97,26 @@ internal object Planner {
                 .associate { it.iosUsageKey!! to enabled.getValue(it.id) }
                 .toSortedMap()
         val known = offered.values.mapNotNull { it.second.iosUsageKey }.toSortedSet()
-        return Plan(android, texts, known)
+
+        val entitlements = sortedMapOf<String, PlistValue>()
+        for (feature in features) {
+            for ((key, value) in feature.iosEntitlements) {
+                val earlier = entitlements.putIfAbsent(key, value)
+                if (earlier != null && earlier != value) {
+                    problems += "two turned-on features need different values for the entitlement $key"
+                }
+            }
+        }
+        if (problems.isNotEmpty()) throw KmpleteConfigException(problems)
+
+        return Plan(
+            androidPermissions = android,
+            iosTexts = texts,
+            knownIosKeys = known,
+            iosEntitlements = entitlements,
+            knownEntitlements = offered.values.flatMap { it.second.iosEntitlements.keys }.toSortedSet(),
+            iosBackgroundModes = features.flatMap { it.iosBackgroundModes }.toSortedSet(),
+            knownBackgroundModes = offered.values.flatMap { it.second.iosBackgroundModes }.toSortedSet(),
+        )
     }
 }

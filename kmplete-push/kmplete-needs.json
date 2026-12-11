@@ -1,0 +1,17 @@
+{
+  "schema": 2,
+  "module": "kmplete-push",
+  "features": {
+    "push": {
+      "dsl": "kmplete { push() }",
+      "required": true,
+      "android": { "permissions": ["android.permission.POST_NOTIFICATIONS"] },
+      "ios": { "entitlements": { "aps-environment": "development" } }
+    },
+    "silentPush": {
+      "dsl": "kmplete { push(silent = true) }",
+      "requires": ["push"],
+      "ios": { "backgroundModes": ["remote-notification"] }
+    }
+  }
+}

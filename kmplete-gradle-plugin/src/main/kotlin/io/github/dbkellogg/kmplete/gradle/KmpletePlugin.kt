@@ -12,7 +12,7 @@ import org.gradle.api.Project
  *
  * - adds the app's Android permissions to the module's merged manifest, which
  *   Android's manifest merger carries into the app;
- * - keeps the app's Info.plist up to date (`kmpleteSyncIos`) and checks it
+ * - keeps the app's Info.plist and entitlements up to date (`kmpleteSyncIos`) and checks them
  *   (`kmpleteCheckIos`, part of `check` and of the Xcode framework build);
  * - fails the build, naming the fix, when a Kmplete module needs something the
  *   `kmplete { }` block doesn't give it.
@@ -42,21 +42,23 @@ public class KmpletePlugin : Plugin<Project> {
             group = "kmplete"
             needsFiles.from(nativeNeeds)
             infoPlist.set(extension.ios.infoPlist)
+            entitlementsFile.set(extension.ios.entitlements)
             keysFile.set(extension.ios.keysFile)
             plistValues.set(extension.ios.plistValues)
         }
 
         val sync =
             project.tasks.register("kmpleteSyncIos", KmpleteSyncIosTask::class.java) {
-                description = "Writes the kmplete { } block's keys into the app's Info.plist."
+                description = "Writes the kmplete { } block's keys into the app's Info.plist and entitlements."
                 readIos()
             }
         val check =
             project.tasks.register("kmpleteCheckIos", KmpleteCheckIosTask::class.java) {
-                description = "Fails when the app's Info.plist isn't what kmpleteSyncIos would write."
+                description = "Fails when the app's Info.plist or entitlements aren't what kmpleteSyncIos would write."
                 readIos()
                 syncTaskPath.set(sync.map { it.path })
                 checkedInFiles.from(extension.ios.infoPlist.map { listOf(it) }.orElse(emptyList()))
+                checkedInFiles.from(extension.ios.entitlements.map { listOf(it) }.orElse(emptyList()))
                 checkedInFiles.from(extension.ios.keysFile)
                 marker.set(project.layout.buildDirectory.file("kmplete/check-ios.txt"))
                 // `kmpleteSyncIos kmpleteCheckIos` in one build checks what the sync wrote.

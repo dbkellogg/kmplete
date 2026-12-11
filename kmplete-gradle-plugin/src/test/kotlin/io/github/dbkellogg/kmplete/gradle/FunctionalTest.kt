@@ -36,7 +36,10 @@ class FunctionalTest {
 
         """.trimIndent()
 
-    private fun project(block: String): File {
+    private fun project(
+        block: String,
+        needs: String = "../kmplete-permissions/kmplete-needs.json",
+    ): File {
         require(sdk.isNotEmpty()) { "Set ANDROID_HOME: the functional tests build Android projects" }
         val dir = Files.createTempDirectory("kmplete-functional").toFile()
         fun write(
@@ -96,7 +99,7 @@ class FunctionalTest {
             }
             """,
         )
-        File(dir, "feature/kmplete-needs.json").writeText(File("../kmplete-permissions/kmplete-needs.json").readText())
+        File(dir, "feature/kmplete-needs.json").writeText(File(needs).readText())
         writeShared(dir, block)
         write(
             "app/build.gradle.kts",
@@ -265,5 +268,63 @@ class FunctionalTest {
         File(dir, "shared/kmplete-info-plist-keys.txt").delete()
         val result = runner(dir, ":shared:kmpleteCheckIos").buildAndFail()
         assertContains(result.output, "kmplete-info-plist-keys.txt (missing)")
+    }
+
+    private val pushNeeds = "../kmplete-push/kmplete-needs.json"
+    private val entitlementsLine = "\n    ios { entitlements = file(\"../iosApp/App.entitlements\") }"
+
+    private fun entitlements(dir: File) = File(dir, "iosApp/App.entitlements")
+
+    @Test
+    fun `push writes the entitlements file and the background mode, and takes the mode back out`() {
+        val dir = project("    push(silent = true)$entitlementsLine", needs = pushNeeds)
+        runner(dir, ":app:processDebugMainManifest", ":shared:kmpleteSyncIos").build()
+
+        val manifest =
+            File(dir, "app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml").readText()
+        assertContains(manifest, "android.permission.POST_NOTIFICATIONS")
+        assertContains(entitlements(dir).readText(), "<key>aps-environment</key>\n\t<string>development</string>")
+        assertContains(plist(dir), "<key>UIBackgroundModes</key>\n\t<array>\n\t\t<string>remote-notification</string>")
+        assertEquals(setOf("UIBackgroundModes/remote-notification", "entitlements/aps-environment"), keys(dir))
+        runner(dir, ":shared:kmpleteCheckIos").build()
+
+        // Silent push off: the mode goes, the entitlement stays.
+        writeShared(dir, "    push()$entitlementsLine")
+        val stale = runner(dir, ":shared:kmpleteCheckIos").buildAndFail()
+        assertContains(stale.output, "Info.plist (remove UIBackgroundModes)")
+        runner(dir, ":shared:kmpleteSyncIos").build()
+        assertFalse("UIBackgroundModes" in plist(dir))
+        assertContains(entitlements(dir).readText(), "aps-environment")
+        assertEquals(setOf("entitlements/aps-environment"), keys(dir))
+
+        // The module dropped: the key list takes the entitlement out too.
+        writeShared(dir, entitlementsLine, withFeature = false)
+        runner(dir, ":shared:kmpleteSyncIos").build()
+        assertFalse("aps-environment" in entitlements(dir).readText())
+        runner(dir, ":shared:kmpleteCheckIos").build()
+    }
+
+    @Test
+    fun `an entitlement edited by hand fails the check`() {
+        val dir = project("    push()$entitlementsLine", needs = pushNeeds)
+        runner(dir, ":shared:kmpleteSyncIos").build()
+        entitlements(dir).writeText(entitlements(dir).readText().replace("development", "production"))
+        val result = runner(dir, ":shared:kmpleteCheckIos").buildAndFail()
+        assertContains(result.output, "App.entitlements (change aps-environment)")
+    }
+
+    @Test
+    fun `push without an entitlements file fails, naming the fix`() {
+        val dir = project("    push()", needs = pushNeeds)
+        val result = runner(dir, ":shared:kmpleteSyncIos").buildAndFail()
+        assertContains(result.output, "has no entitlements file: ios { entitlements = file(")
+        assertContains(result.output, "CODE_SIGN_ENTITLEMENTS")
+    }
+
+    @Test
+    fun `push left out of the block fails the Android build too`() {
+        val dir = project("", needs = pushNeeds)
+        val result = runner(dir, ":app:processDebugMainManifest").buildAndFail()
+        assertContains(result.output, "kmplete-push needs \"push\": kmplete { push() }")
     }
 }

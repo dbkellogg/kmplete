@@ -18,7 +18,11 @@ import javax.inject.Inject
  *         notifications()
  *     }
  *     biometrics("Sign in with Face ID.")
- *     ios { infoPlist = file("../iosApp/Info.plist") }
+ *     push(silent = true)
+ *     ios {
+ *         infoPlist = file("../iosApp/Info.plist")
+ *         entitlements = file("../iosApp/App.entitlements")
+ *     }
  * }
  * ```
  */
@@ -46,6 +50,17 @@ public abstract class KmpleteExtension
         /** kmplete-biometrics: the reason iOS shows the first time the app uses Face ID. */
         public fun biometrics(faceIdReason: String) {
             features.put("faceId", faceIdReason)
+        }
+
+        /**
+         * kmplete-push: push notifications. iOS gets the `aps-environment`
+         * entitlement. With [silent], a push with no alert also wakes the app in the
+         * background (iOS: the `remote-notification` background mode).
+         */
+        @JvmOverloads
+        public fun push(silent: Boolean = false) {
+            features.put("push", "")
+            if (silent) features.put("silentPush", "")
         }
 
         /** Turns on any feature a Kmplete module offers, by its id. */
@@ -112,6 +127,13 @@ public abstract class KmpleteExtension
              * the plugin leaves iOS alone.
              */
             public abstract val infoPlist: RegularFileProperty
+
+            /**
+             * The app's checked-in `.entitlements` file, the one `CODE_SIGN_ENTITLEMENTS`
+             * names in the Xcode project. Needed once a module needs an entitlement;
+             * `kmpleteSyncIos` creates it if it doesn't exist.
+             */
+            public abstract val entitlements: RegularFileProperty
 
             /**
              * The list of keys the plugin wrote into Info.plist, so it can remove one
