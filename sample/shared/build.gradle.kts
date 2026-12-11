@@ -13,6 +13,8 @@ kotlin {
         it.binaries.framework {
             baseName = "SampleShared"
             isStatic = true
+            // The app delegate hands push registrations to KmpletePush, in Swift.
+            export(projects.kmpletePush)
         }
     }
 
@@ -22,6 +24,7 @@ kotlin {
             implementation(projects.kmpleteBiometrics)
             implementation(projects.kmpletePermissions)
             implementation(projects.kmpleteControls)
+            api(projects.kmpletePush)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -43,7 +46,9 @@ kmplete {
         photos("Kmplete asks for your photos to show how permissions work.")
     }
     biometrics("Kmplete uses Face ID to show how biometric sign-in works.")
+    push(silent = true)
     ios {
         infoPlist = file("../iosApp/Info.plist")
+        entitlements = file("../iosApp/KmpleteSample.entitlements")
     }
 }

@@ -1,7 +1,9 @@
-# Info.plist keys written by the Kmplete Gradle plugin, so it can remove them
-# when they leave the kmplete { } block. Written by kmpleteSyncIos: commit it.
+# Info.plist keys and entitlements written by the Kmplete Gradle plugin, so it can
+# remove them when they leave the kmplete { } block. Written by kmpleteSyncIos: commit it.
 NSCameraUsageDescription
 NSFaceIDUsageDescription
 NSLocationAlwaysAndWhenInUseUsageDescription
 NSLocationWhenInUseUsageDescription
 NSPhotoLibraryUsageDescription
+UIBackgroundModes/remote-notification
+entitlements/aps-environment

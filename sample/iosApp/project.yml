@@ -14,6 +14,8 @@ targets:
         # Checked in. The permission texts in it come from the kmplete { } block in
         # sample/shared/build.gradle.kts: `./gradlew :sample:shared:kmpleteSyncIos`.
         INFOPLIST_FILE: Info.plist
+        # Also written by the kmplete { } block (push's aps-environment).
+        CODE_SIGN_ENTITLEMENTS: KmpleteSample.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: io.github.dbkellogg.kmplete.sample
         # Ad-hoc ("Sign to Run Locally"): no Apple account needed for the simulator.
         # The Keychain refuses an unsigned app.

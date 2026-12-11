@@ -38,6 +38,7 @@ import io.github.dbkellogg.kmplete.biometrics.BiometricSecrets
 import io.github.dbkellogg.kmplete.biometrics.Biometrics
 import io.github.dbkellogg.kmplete.biometrics.SecretResult
 import io.github.dbkellogg.kmplete.biometrics.Prompt
+import io.github.dbkellogg.kmplete.push.Push
 import io.github.dbkellogg.kmplete.storage.SecureStorage
 import io.github.dbkellogg.kmplete.storage.SecureStorageException
 import kotlinx.coroutines.launch
@@ -47,6 +48,7 @@ fun App(
     storage: SecureStorage = remember { SecureStorage("sample") },
     biometrics: Biometrics = remember { Biometrics() },
     secrets: BiometricSecrets = remember { BiometricSecrets("sample") },
+    push: Push = remember { Push() },
 ) {
     // Follows the system, as the native text fields do.
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
@@ -55,6 +57,8 @@ fun App(
                 TextFieldsSection()
                 HorizontalDivider()
                 PermissionsSection()
+                HorizontalDivider()
+                PushSection(push)
                 HorizontalDivider()
                 BiometricsSection(biometrics)
                 HorizontalDivider()

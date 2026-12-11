@@ -32,6 +32,10 @@
 	<string>Kmplete asks for your location to show how permissions work.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Kmplete asks for your photos to show how permissions work.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 </dict>

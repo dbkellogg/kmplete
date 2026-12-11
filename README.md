@@ -9,9 +9,8 @@ Kmplete is three things that work together:
 1. **Modules**: one Kotlin API for the platform features every app needs, backed by
    the real Android and iOS SDKs.
 2. **Gradle plugin**: declare permissions and the like once; the plugin writes the
-   AndroidManifest entries and Info.plist keys. Each module declares what it needs,
-   so a missing entry fails the build instead of the app. (Entitlements arrive with
-   push.)
+   AndroidManifest entries, Info.plist keys and iOS entitlements. Each module
+   declares what it needs, so a missing entry fails the build instead of the app.
 3. **Native controls**: Compose components that use real UIKit controls on iOS
    and Material on Android, behind one API. The first is a text field.
 
@@ -23,7 +22,7 @@ Kmplete is three things that work together:
 | `kmplete-biometrics` | Face ID, Touch ID, Android biometrics, and biometric-protected secrets | Built |
 | `kmplete-permissions` | Ask for and check permissions, with the same answers on both platforms | Built |
 | `kmplete-controls` | Native controls for Compose: a text field that is a real UITextField (or UITextView) on iOS | Built |
-| `kmplete-push` | Push notifications (FCM and APNs) | Planned |
+| `kmplete-push` | Push notifications: FCM on Android, APNs on iOS, one API | Built |
 
 Android 7.0 (API 24) and iOS 16 or later.
 
@@ -130,6 +129,81 @@ Camera, microphone, location (while in use, or always), notifications and photos
 - Android needs no setup: dialogs are registered on every activity as it's created.
 - Most apps don't need `Photos`: the system photo picker needs no permission.
 
+### Push
+
+```kotlin
+val push = Push()
+when (val result = push.token()) {
+    is TokenResult.Token -> server.register(result.token)   // .value, and .service: Fcm or Apns
+    is TokenResult.NotConfigured -> error(result.message)    // names the missing setup
+    is TokenResult.Failed -> retryLater()
+}
+push.opened.collect { message -> openScreenFor(message.data) }   // notification taps
+```
+
+- **One token API**: Firebase Cloud Messaging on Android; Apple's own push service
+  on iOS, so the iOS app needs no Firebase SDK. An iOS app that does use Firebase
+  calls `KmpletePush.shared.useFirebaseTokens()` and passes Firebase's token to
+  `KmpletePush.shared.firebaseToken(_:)`; `token()` then gives that one, and the
+  server sends through FCM for both platforms.
+- **`tokens`** gives every new token, since the push service can replace one.
+- **`messages`** gives pushes that reach the app while it runs: any push while it's in
+  front, and silent (data-only) pushes. **`handleMessages { }`** is work the app
+  must finish for each, such as a sync. Kmplete waits for it, 19 seconds by default
+  (`handleMessages(timeout = 10.seconds) { }` to change it), then tells the system
+  the app is done. The system allows only so long (Android 20 seconds, iOS 30), so a
+  longer timeout is cut to `maxHandlerTime`. Set it at startup, since a silent push
+  can start the app with no screen.
+- **`opened`** gives each tapped notification once, including the one that started
+  the app, and holds it until something collects. On Android, a tap on a
+  notification the system showed carries only `data`: the system keeps the text.
+- **`showInForeground`** (default true) shows a notification that arrives while the
+  app is in front, as it would be in the background. Set it any time, such as
+  `push.showInForeground = false` while a chat screen already shows new messages. On Android it uses the same
+  channel and icon FCM would.
+- Showing notifications needs the permission: `Permissions().request(Permission.Notifications)`.
+  A token and silent pushes don't.
+
+Setup:
+
+- `kmplete { push() }` in the [Gradle plugin](#gradle-plugin) block, or
+  `push(silent = true)` for silent pushes. It writes the Android permission, iOS's
+  `aps-environment` entitlement, and for silent pushes the `remote-notification`
+  background mode.
+- **Android**: the app's `google-services.json` and the
+  `com.google.gms.google-services` Gradle plugin, as for any Firebase app. Kmplete
+  brings the messaging service; without the config, `token()` is `NotConfigured`.
+- **iOS**: only the app delegate receives the token and silent pushes, so it hands
+  them on. A SwiftUI app adds the delegate with `@UIApplicationDelegateAdaptor`:
+
+  ```swift
+  class AppDelegate: NSObject, UIApplicationDelegate {
+      func application(_ application: UIApplication,
+                       didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+          KmpletePush.shared.start()
+          return true
+      }
+      func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+          KmpletePush.shared.didRegister(deviceToken: deviceToken)
+      }
+      func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+          KmpletePush.shared.didFailToRegister(error: error)
+      }
+      func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                       fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+          KmpletePush.shared.didReceiveRemoteNotification(userInfo: userInfo) { completionHandler(.newData) }
+      }
+  }
+  ```
+
+  For Swift to see `KmpletePush`, the Kotlin framework exports the module
+  (`export(...)` in the framework block, with an `api` dependency). `start()` makes
+  Kmplete the notification center's delegate unless the app already has one; that
+  delegate then calls `KmpletePush.shared.presentationOptions(_:)` and
+  `didReceive(_:)` from its own methods.
+- The simulator gets a real (sandbox) token and shows pushes sent with
+  `xcrun simctl push`, but it doesn't wake the app for silent pushes sent that way.
+
 ### Native controls
 
 ```kotlin
@@ -171,8 +245,8 @@ rather than a text area.
 ## Gradle plugin
 
 Declare what the app uses once, in the module that depends on the Kmplete modules
-(in a KMP app, the shared module). The plugin writes the Android permissions and
-the Info.plist texts.
+(in a KMP app, the shared module). The plugin writes the Android permissions, the
+Info.plist texts and background modes, and the iOS entitlements.
 
 ```kotlin
 plugins {
@@ -187,8 +261,10 @@ kmplete {
         photos("Add photos to your notes.")
     }
     biometrics("Sign in with Face ID.")
+    push(silent = true)
     ios {
         infoPlist = file("../iosApp/Info.plist")
+        entitlements = file("../iosApp/App.entitlements")
     }
 }
 ```
@@ -196,9 +272,15 @@ kmplete {
 - **Android**: the permissions go into the module's merged manifest, and Android's
   manifest merger carries them into the app. Nothing to check in.
 - **iOS**: `./gradlew kmpleteSyncIos` writes the texts into the app's checked-in
-  Info.plist and leaves its other keys alone. `kmpleteCheckIos` fails when the file
-  is out of date; it runs with `check` and when Xcode builds the Kotlin framework.
-  The file is written exactly as Xcode writes it, so Xcode touching it leaves no diff.
+  Info.plist, and entitlements into its `.entitlements` file, and leaves their other
+  keys alone. `kmpleteCheckIos` fails when a file is out of date; it runs with
+  `check` and when Xcode builds the Kotlin framework. The files are written exactly
+  as Xcode writes them, so Xcode touching them leaves no diff.
+- **Entitlements**: `ios { entitlements = file(...) }` names the file the Xcode
+  project's `CODE_SIGN_ENTITLEMENTS` points at; the sync creates it if needed. Push
+  writes `aps-environment` as `development`; Xcode sets `production` when it
+  exports for the App Store. Background modes are added to `UIBackgroundModes`
+  beside the app's own.
 - **Modules declare their own needs.** Each module publishes a `kmplete-needs.json`
   (as one more Gradle variant), and the plugin reads them from the app's
   dependencies. A module whose needs aren't met fails the build with the fix:
@@ -210,8 +292,8 @@ kmplete {
 - **Anything else**: `android { permission("android.permission.VIBRATE") }` and
   `ios { plist("UIBackgroundModes", listOf("audio")) }`.
 - **Taking something out of the block takes it out of the app.** Remove `camera(...)`
-  or a `plist(...)` key, or drop a Kmplete module, and its keys leave Info.plist on
-  the next sync. Keys the plugin never wrote are left alone. To know what it wrote,
+  or a `plist(...)` key, or drop a Kmplete module, and its keys, background modes and
+  entitlements leave the files on the next sync. Keys the plugin never wrote are left alone. To know what it wrote,
   the plugin keeps a list in `kmplete-info-plist-keys.txt` beside the build file:
   commit it. (Not beside Info.plist: Xcode copies files there into the app.) A
   stale key matters: App Review rejects background modes an app doesn't use.
@@ -224,7 +306,9 @@ kmplete {
 - **Device tests** (the real Keystore; needs an emulator or phone): `./gradlew connectedAndroidDeviceTest`
 - **iOS tests** (macOS, with a simulator booted): `./gradlew iosSimulatorArm64AppTest`
 - **Gradle plugin tests** (builds real Android projects; needs the Android SDK): `./gradlew -p kmplete-gradle-plugin test`
-- **Sample app**: `sample/androidApp`, and `sample/iosApp` (run `xcodegen` there first)
+- **Sample app**: `sample/androidApp`, and `sample/iosApp` (run `xcodegen` there first).
+  For push on Android, put your own Firebase project's `google-services.json` in
+  `sample/androidApp/` (git ignores it); the app builds without it.
 
 ### Why iOS tests run inside an app
 
