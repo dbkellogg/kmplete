@@ -21,6 +21,9 @@ targets:
         # The Keychain refuses an unsigned app.
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
+        # A placeholder team for the simulator's app identifier, as the module tests
+        # use. Unset, Xcode fills in whatever team the Mac's Xcode account belongs to.
+        DEVELOPMENT_TEAM: KMPLETE
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         ENABLE_USER_SCRIPT_SANDBOXING: NO
