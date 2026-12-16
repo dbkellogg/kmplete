@@ -48,7 +48,14 @@ class AndroidPushDeviceTest {
         assertNotNull(id)
 
         val system = context.getSystemService(NotificationManager::class.java)
-        val shown = system.activeNotifications.single { it.id == id }
+        // The notification service registers it asynchronously: on a slow emulator it isn't listed at once.
+        val deadline = System.currentTimeMillis() + 5_000
+        var shown = system.activeNotifications.singleOrNull { it.id == id }
+        while (shown == null && System.currentTimeMillis() < deadline) {
+            Thread.sleep(100)
+            shown = system.activeNotifications.singleOrNull { it.id == id }
+        }
+        assertNotNull(shown, "The notification never appeared")
         assertEquals("Hello", shown.notification.extras.getString("android.title"))
         assertEquals("fcm_fallback_notification_channel", shown.notification.channelId)
         system.cancel(id)
