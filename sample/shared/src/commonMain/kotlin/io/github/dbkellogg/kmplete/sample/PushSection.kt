@@ -34,8 +34,8 @@ fun PushSection(push: Push) {
     val received = remember { mutableStateListOf<String>() }
     val opened = remember { mutableStateListOf<String>() }
 
-    LaunchedEffect(push) { push.messages.collect { received.add(0, describe(it)) } }
-    LaunchedEffect(push) { push.opened.collect { opened.add(0, describe(it)) } }
+    LaunchedEffect(push) { push.messages.collect { received.add(0, describe(it, "A push with no title, body or data")) } }
+    LaunchedEffect(push) { push.opened.collect { opened.add(0, describe(it, OPENED_WITHOUT_CONTENT)) } }
 
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Push", style = MaterialTheme.typography.headlineSmall)
@@ -69,7 +69,13 @@ fun PushSection(push: Push) {
     }
 }
 
-private fun describe(message: PushMessage): String =
+/**
+ * On Android, tapping a notification the system showed while the app was in the background or not running
+ * hands over only the push's custom data, never its title or body.
+ */
+private const val OPENED_WITHOUT_CONTENT = "Opened. The push carried no custom data, and the title and body don't come with the tap"
+
+private fun describe(message: PushMessage, whenEmpty: String): String =
     listOfNotNull(message.title, message.body, message.data.takeIf { it.isNotEmpty() }?.toString())
         .joinToString(" · ")
-        .ifEmpty { "(empty push)" }
+        .ifEmpty { whenEmpty }
